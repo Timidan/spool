@@ -1,0 +1,69 @@
+import io
+import math
+import unittest
+import wave
+from array import array
+from functools import partial
+from unittest.mock import patch
+
+import httpx
+
+import cut_client
+import cutter
+
+
+def tone(hz=440):
+    out = io.BytesIO()
+    with wave.open(out, "wb") as wav:
+        wav.setparams((1, 2, 16000, 0, "NONE", ""))
+        wav.writeframes(array("h", (int(4000 * math.sin(2 * math.pi * hz * n / 16000))
+                                    if 4000 <= n < 12000 else 0 for n in range(16000))))
+    return out.getvalue()
+
+
+class CutterTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        client = partial(httpx.AsyncClient, transport=httpx.ASGITransport(app=cutter.app))
+        self.enterContext(patch("cut_client.httpx.AsyncClient", client))
+
+    async def test_cross_day_cut(self):
+        with patch("cutter._isolation", return_value=(0, True)):
+            self.assertEqual((await cut_client.inspect(tone()))["duration_s"], 1)
+            audio, info = await cut_client.normalize(tone(), visitor=True)
+            self.assertEqual(info["duration_s"], 1)
+            spans = [{"source": i, "start_s": .25, "end_s": .79, "date": f"2026-12-2{i+6}",
+                          "prev_end_s": .1, "next_start_s": .95} for i in range(2)]
+            mp3, meta = await cut_client.cut([tone(), audio], spans)
+        first, second = meta["cut_map"]
+        self.assertGreater(len(mp3), 1000)
+        self.assertGreaterEqual(first["source_start_s"], .1)
+        self.assertLessEqual(second["source_end_s"], .95)
+        self.assertAlmostEqual(second["start_s"] - first["end_s"], .5)
+        self.assertAlmostEqual(meta["duration_s"], second["end_s"], places=3)
+
+    async def test_masked_flashback(self):
+        mark = {"start_s": .2, "end_s": .8, "label": "WATCHLIST"}
+        span = {"start_s": .2, "end_s": .8, "prev_end_s": 0, "next_start_s": .99}
+        spans = [dict(span, source=0, date="2026-12-27"),
+                 dict(span, source=1, date="2026-12-26", transition_before="rewind",
+                      role="flashback", redactions=[mark], keep_pause_s=.15)]
+        with patch("cutter._isolation", return_value=(0, True)):
+            cue, = await cut_client.analyze(tone(), [dict(span, word_count=2)])
+            result, meta = await cut_client.cut([tone(), tone(880)], spans)
+            changed, _ = await cut_client.cut([tone(), tone(1320)], spans)
+        self.assertEqual((cue["wpm"], cue["pause_before_s"]), (200, .2))
+        self.assertEqual(result, changed)  # Changing only masked speech cannot affect the MP3.
+        first, second = meta["cut_map"]
+        self.assertAlmostEqual(second["start_s"] - first["end_s"], .22)
+        self.assertLess(second["source_start_s"], first["source_start_s"])
+        self.assertEqual(len(second["waveform"]), 32)
+        second["redacted"][0]["start_s"] += .1
+        with self.assertRaises(cut_client.CutError):
+            cut_client._check(meta, spans)
+
+    async def test_unknown_isolation_refuses_before_decode(self):
+        with (patch("cutter._isolation", return_value=(0, None)),
+              patch("cutter._ffmpeg") as ffmpeg, self.assertRaises(cut_client.CutError) as error):
+            await cut_client.normalize(tone(), visitor=True)
+        self.assertEqual(error.exception.status_code, 503)
+        ffmpeg.assert_not_awaited()

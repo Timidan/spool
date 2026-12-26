@@ -1,0 +1,25 @@
+# Research and working notes stay on this computer
+ideation/
+HACKATHON.md
+SUBMISSION.md
+submission.md
+PLAN.md
+HANDOFF.md
+
+.env
+.env.*
+!.env.example
+node_modules/
+
+# The owner's old files: never in a repo
+private/
+
+# Scratch and runtime artifacts
+tmp-usage.txt
+data/
+__pycache__/
+*.pyc
+.DS_Store
+
+.venv/
+.pytest_cache/

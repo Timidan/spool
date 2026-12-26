@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="/spool.svg" type="image/svg+xml">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Spool, an audio journal</title>
+<link rel="alternate" type="application/rss+xml" title="Spool" href="/feed.xml">
+<link rel="preload" as="font" type="font/woff2" href="/onest.woff2" crossorigin>
+<script src="/surface.js"></script>
+<link rel="stylesheet" href="/surface.css">
+<link rel="stylesheet" href="/player.css">
+<script src="/reels.js" defer></script>
+<script src="/player.js" defer></script>
+</head>
+<body>
+<header class="mast">
+  <a class="logo" href="/"><img src="/spool.svg" alt="" width="39" height="39">Spool</a>
+  <nav aria-label="Spool">
+    <!-- recorder -->
+    <a href="/" aria-current="page">Listen</a>
+  </nav>
+  <div class="tools">
+    <a href="/feed.xml" type="application/rss+xml" aria-label="RSS feed" title="RSS feed">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="19" r="1.25" fill="currentColor"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/></svg><span>RSS feed</span>
+    </a>
+    <details>
+      <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v1.5"/></svg>Privacy</summary>
+      <div class="privacy-copy">
+        <h2>Listening privacy</h2>
+        <p>Listening never turns on your microphone or sends anything to Claude. Private previews stay out of the player and feed. The separate recorder asks before using your microphone. Cloud editing requires a separate choice about sending text to Anthropic, which normally retains inputs and replies for up to 30 days. Exceptions apply for safety and legal reasons.</p>
+        <p>Ask the Tape searches only recordings the owner has approved for questions. Playing an episode does not start a search. The masking demo processes a short published clip without sending it to transcription or AI services.</p>
+      </div>
+    </details>
+    <button type="button" id="theme" aria-label="Switch to dark mode">
+        <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20.9 14A9.2 9.2 0 0 1 10 3.1 9.1 9.1 0 1 0 20.9 14Z"/></svg>
+        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+      </button>
+  </div>
+</header>
+<main>
+  <section class="work" aria-label="Player">
+    <div class="player">
+      <div id="status" role="status">
+        <h1 class="lead">Audio journal.</h1>
+        <p id="statusText" class="intro">Loading the journal.</p>
+        <button type="button" id="refresh" class="primary" hidden>Check again</button>
+      </div>
+      <div id="now" hidden>
+        <h1 class="lead" id="title"></h1>
+        <p id="meta" class="meta"></p>
+        <div id="notice" class="notice" role="alert" hidden>
+          <p id="noticeText"></p>
+          <button type="button" id="noticeBtn" hidden></button>
+        </div>
+        <div class="transport">
+          <div id="versions" hidden></div>
+          <div class="seek">
+            <span id="tNow">0:00</span>
+            <div class="track">
+              <svg id="bars" viewBox="0 0 640 44" preserveAspectRatio="none" aria-hidden="true"></svg>
+              <input type="range" id="seek" min="0" max="0" step="0.01" value="0" aria-label="Position">
+            </div>
+            <span id="tLeft"></span>
+          </div>
+          <p id="measure" class="msg" hidden></p>
+          <div class="keys">
+            <button type="button" id="back" aria-label="Back 15 seconds">&minus;15s</button>
+            <button type="button" id="play" class="primary" data-state="paused">
+              <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+                <path class="g-play" d="M2 1l9 5-9 5z"/>
+                <path class="g-pause" d="M2 1h3v10H2zM7 1h3v10H7z"/>
+              </svg>
+              <span id="playWord">Play</span>
+            </button>
+            <button type="button" id="fwd" aria-label="Forward 30 seconds">+30s</button>
+            <select id="speed" aria-label="Playback speed">
+              <option value="0.8">0.8&times;</option>
+              <option value="1" selected>1&times;</option>
+              <option value="1.2">1.2&times;</option>
+              <option value="1.5">1.5&times;</option>
+              <option value="2">2&times;</option>
+            </select>
+          </div>
+        </div>
+        <audio id="audio" preload="metadata"></audio>
+      </div>
+    </div>
+    <figure class="art">
+      <div class="recorder" tabindex="0" role="slider" aria-label="Tape position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+      <figcaption><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5l2 2m0-5v5h-5m5 3a8 8 0 0 1-14 5l-2-2m0 5v-5h5"/></svg><span>Drag to wind the tape</span></figcaption>
+    </figure>
+  </section>
+  <div class="sheet">
+    <section id="transcriptSec" hidden>
+      <h2>Transcript</h2>
+      <div id="transcript"></div>
+    </section>
+    <section id="episodesSec" hidden>
+      <h2>Episodes</h2>
+      <ol id="episodes"></ol>
+    </section>
+    <section id="savedSec" hidden>
+      <h2>Saved edits</h2>
+      <ul id="saved"></ul>
+    </section>
+    <section id="askSec" hidden>
+      <h2>Ask the tape</h2>
+      <form id="askForm" autocomplete="off">
+        <label for="question">Find a passage in the approved recordings</label>
+        <input type="text" id="question" maxlength="140" required spellcheck="false">
+        <div id="suggestions"></div>
+        <details><summary>Where your question goes</summary>
+          <p>Fly sends your question to Pinecone for search and to Claude with matching passages and speech measurements for selection. Spool keeps a run reference, time, duration and outcome. It discards the question after the request. Audio links last five minutes. Anyone with the link can listen until it expires or you clear it.</p>
+          <p>Anthropic normally retains inputs and replies for up to 30 days. Flagged content may be kept for up to two years, safety scores for seven years. Legal exceptions may last longer. Clearing an answer cannot recall a request.</p>
+          <div id="services"></div>
+        </details>
+        <label class="agreement"><input type="checkbox" id="agreeAsk" value="claude-30d-v2" required>
+          I agree to send my question to Pinecone and Claude, including Anthropic’s usual 30-day retention and exceptions.</label>
+        <button class="primary" id="askSubmit" disabled>Find an answer</button>
+        <button type="button" id="clearAsk" hidden>Clear answer</button>
+      </form>
+      <p id="askStatus" role="status"></p>
+    </section>
+    <section id="drillSec" hidden>
+      <h2>Hear a word disappear</h2>
+      <p id="drillIntro">Run a published recording through the isolated cutter. A tone replaces one timed word.</p>
+      <button id="drill" type="button">Run masking demo</button>
+      <p id="drillStatus" role="status"></p>
+      <audio id="masked" controls hidden></audio>
+    </section>
+  </div>
+</main>
+</body>
+</html>

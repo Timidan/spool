@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="/spool.svg" type="image/svg+xml">
+<link rel="preload" as="font" type="font/woff2" href="/onest.woff2" crossorigin>
+<script src="/surface.js"></script>
+<link rel="stylesheet" href="/surface.css">
+<link rel="stylesheet" href="/studio.css">
+<link rel="stylesheet" href="/transport.css">
+<script src="/transport.js" defer></script>
+<title>Studio · Spool</title>
+<script src="/reels.js" defer></script>
+<script src="/rehearsal.js" defer></script>
+</head>
+<body data-mode="local">
+<header class="mast">
+  <a class="logo" href="/"><img src="/spool.svg" alt="" width="39" height="39">Spool</a>
+  <nav aria-label="Spool">
+    <a id="studioNav" href="/" hidden>Studio</a>
+    <a id="tryNav" href="/try">Try Spool</a>
+    <a id="listenNav" href="/">Listen</a>
+  </nav>
+  <div class="tools">
+    <details>
+      <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v1.5"/></svg>Privacy</summary>
+      <div class="privacy-copy">
+        <h2>Recording privacy</h2>
+        <p id="summary"></p>
+        <p id="handling"></p>
+        <p id="retention" hidden>Fly sends text, speech measurements and temporary IDs to Anthropic for Claude to choose excerpts. That can include every word. Claude receives no audio. Anthropic normally deletes inputs and replies within 30 days. Legal or policy exceptions can last longer. It may keep flagged content for up to two years and safety scores for up to seven. Clearing the tab cannot recall a request or erase provider records.</p>
+        <!-- hosted disclosure -->
+        <p id="expiry"></p>
+      </div>
+    </details>
+    <button type="button" id="theme" aria-label="Switch to dark mode">
+      <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20.9 14A9.2 9.2 0 0 1 10 3.1 9.1 9.1 0 1 0 20.9 14Z"/></svg>
+      <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+    </button>
+  </div>
+</header>
+<main>
+  <form id="form" autocomplete="off">
+    <div class="work">
+      <div class="copy">
+        <h1 class="lead" id="heading">Turn your voice notes into a story.</h1>
+        <p class="intro" id="intro">Record a thought, follow the live transcript and play your voice notes back together.</p>
+        <div class="console">
+          <details id="recordingNotice" class="soft" open hidden>
+            <summary>How Spool uses your recordings</summary>
+          </details>
+          <label class="language" id="languageRow">Spoken language
+            <select id="language">
+              <option value="auto">Auto-detect</option>
+              <option value="en">English</option>
+              <option value="fr">Français</option>
+              <option value="es">Español</option>
+              <option value="pt">Português</option>
+              <option value="de">Deutsch</option>
+              <option value="ha">Hausa</option>
+              <option value="yo">Yorùbá</option>
+            </select>
+          </label>
+          <p class="soft" id="languageNote" role="status" hidden></p>
+          <label class="permit"><input id="permit" type="checkbox" required> I have permission from everyone recorded.</label>
+          <div class="actions">
+            <button id="record" class="primary" type="button" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><g><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v4m-3.5 0h7"/></g><rect x="4" y="4" width="16" height="16" rx="3" fill="currentColor"/></svg><span id="recordText">Record</span></button>
+            <output id="clock" aria-live="off" hidden></output>
+            <button type="button" id="import" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m-4.5 4.5L12 3l4.5 4.5M4 14v4a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-4"/></svg><span id="importText">Add audio files</span></button>
+            <input id="files" aria-describedby="limits" type="file" accept="audio/*,.m4a,.webm,.mp4" multiple hidden>
+            <button id="clear" type="button" hidden>Clear</button>
+          </div>
+          <p role="status" id="progress"></p>
+          <p class="soft" id="limits"></p>
+          <p class="mode" id="mode"></p>
+        </div>
+      </div>
+      <figure class="art">
+        <div class="recorder" tabindex="0" role="slider" aria-label="Tape position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+        <figcaption><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5l2 2m0-5v5h-5m5 3a8 8 0 0 1-14 5l-2-2m0 5v-5h5"/></svg><span>Drag to wind the tape</span></figcaption>
+      </figure>
+    </div>
+    <div class="desk">
+      <section id="live" hidden>
+        <h2>Live transcript <span>Draft</span></h2>
+        <p id="draft" aria-live="polite"></p>
+      </section>
+      <div id="chosen" hidden>
+        <p class="soft" id="review"></p>
+        <ol id="tracks" class="rows"></ol>
+        <div id="previewOptions" hidden>
+          <label class="language" id="lensRow">Preview
+            <select id="lens">
+              <option value="original">Original order</option>
+              <option value="story">Story</option>
+            </select>
+          </label>
+          <p id="storyHint" class="soft" hidden>Story puts a related earlier take between two statements from the latest one. Other takes stay out.</p>
+          <label class="permit"><input id="mask" type="checkbox" aria-describedby="maskUnavailable"> Mask detected numbers, addresses and names I specify</label>
+          <p class="soft" id="maskUnavailable" hidden>Masking needs captions for every take.</p>
+          <div id="terms" hidden>
+            <label for="names">Names or phrases to mask, separated by commas</label>
+            <input id="names" type="text" maxlength="600" spellcheck="false" autocorrect="off" autocomplete="off">
+            <p class="soft">A tone replaces whole statements around matches in the preview and MP3. Originals and draft captions stay unchanged. Check for missed words before sharing.</p>
+          </div>
+        </div>
+        <div id="cloud" hidden>
+          <h3>Send both clips for editing?</h3>
+          <p>Deepgram receives both clips before Spool automatically masks detected numbers and addresses. Masking can miss details. Keep private information out of both clips.</p>
+          <p>Fly sends text, which may include every word, plus speech measurements and temporary IDs to Anthropic for Claude to select passages. Claude receives no audio.</p>
+          <p>Anthropic normally keeps inputs and replies for up to 30 days. Safety and legal exceptions can last longer. Clearing the tab cannot recall a request.</p>
+          <label class="permit"><input id="consent" type="checkbox" value="claude-30d-v2"> I agree to send both clips for this edit, including Claude’s processing of my transcript and speech measurements and Anthropic’s usual 30-day retention and exceptions.</label>
+        </div>
+        <button id="make" class="primary" type="submit" disabled>Make preview</button>
+      </div>
+    </div>
+  </form>
+  <section id="result" class="desk" hidden>
+    <h2 id="resultTitle" tabindex="-1">Your preview</h2>
+    <p id="editNote" class="soft" hidden></p>
+    <audio id="player" controls preload="metadata" aria-label="Combined recording"></audio>
+    <a id="save" download="spool-preview.mp3">Save MP3</a>
+    <form id="askTape" hidden autocomplete="off">
+      <h3><label for="question">Ask the tape</label></h3>
+      <p id="searchHint" class="soft">Search this preview by keyword. Your question stays in this tab.</p>
+      <div class="actions">
+        <input id="question" required type="text" maxlength="140" aria-describedby="searchHint" autocorrect="off" spellcheck="false">
+        <button type="submit">Find &amp; play</button>
+      </div>
+      <p id="answer" class="soft" role="status"></p>
+    </form>
+    <h3>Transcript</h3>
+    <p class="soft">Select a passage to replay it. Check the words against the audio.</p>
+    <div id="lines"></div>
+  </section>
+</main>
+</body>
+</html>
