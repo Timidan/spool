@@ -131,14 +131,20 @@ async def _items(base, parent):
     params = {"fields": BOX_FIELDS, "usemarker": "true", "limit": 500}
     while True:
         page = await _request(f"{base}/2.0/folders/{_box_id(parent)}/items", params=params)
-        _check(isinstance(page.get("entries"), list) and "next_marker" in page)
+        _check(isinstance(page.get("entries"), list))
+        # Box can omit the terminal marker. Never infer completion on a full
+        # or offset-paginated page, since an incomplete scan can withdraw audio.
+        if "next_marker" not in page:
+            _check(page.get("limit") == params["limit"] and len(page["entries"]) < params["limit"]
+                   and "offset" not in page and "total_count" not in page,
+                   "Incomplete Box page")
         for item in page["entries"]:
             _check(isinstance(item, dict) and item.get("type") in ("file", "folder", "web_link"))
             identity = (item["type"], _box_id(item.get("id")))
             _check(identity not in seen, "Box folder changed during sync")
             seen.add(identity)
             yield item
-        marker = page["next_marker"]
+        marker = page.get("next_marker")
         if marker is None or marker == "":
             return
         _check(isinstance(marker, str) and marker not in markers, "Invalid Box cursor")
@@ -238,10 +244,15 @@ async def transcribe(audio, content_type, language="auto"):
         _check(result["metadata"]["channels"] in (1, 2), "Unsupported speech channel count")
         budget.note("deepgram_channel_seconds", math.ceil(duration) * result["metadata"]["channels"])
         words = []
-        for item in channels[0]["alternatives"][0]["words"]:
+        timings = channels[0]["alternatives"][0]["words"]
+        _check(isinstance(timings, list))
+        for index, item in enumerate(timings):
             text = item.get("punctuated_word") or item["word"]
             start, end = item["start"], item["end"]
             _check(isinstance(text, str) and text.strip() and _number(start) and _number(end))
+            # Nova can place the final word's end in padding past the actual clip.
+            if index == len(timings) - 1:
+                end = min(end, duration)
             _check((words[-1]["end"] if words else 0) <= start < end <= duration,
                    "Invalid speech timing")
             words.append({"word": text, "start": start, "end": end})
@@ -298,7 +309,7 @@ async def index_sentences(rows):
         # Reserve room for generated dense vectors within the 2 MB upsert limit.
         payload = json.dumps({"documents": documents}, ensure_ascii=False).encode()
         _check(len(payload) <= 1_000_000, "Pinecone upsert too large")
-        result = await _request(base + PC_DOCUMENTS + "/upsert", method="POST",
+        result = await _request(base + PC_DOCUMENTS + "/upsert", method="POST", status=202,
                                 headers={**PC_HEADERS, "Content-Type": "application/json"},
                                 content=payload)
         budget.note("pinecone_upserts", len(documents))
@@ -314,7 +325,7 @@ async def delete_sentences(ids):
     base = await _gateway("pinecone")
     await _index(base)
     for offset in range(0, len(ids), 1000):
-        await _request(base + PC_DOCUMENTS + "/delete", method="POST", headers=PC_HEADERS,
+        await _request(base + PC_DOCUMENTS + "/delete", method="POST", status=202, headers=PC_HEADERS,
                        json={"ids": ids[offset:offset + 1000]})
 
 
