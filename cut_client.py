@@ -93,7 +93,8 @@ def _isolated(count, blocked):
 
 async def health() -> dict:
     try:
-        async with httpx.AsyncClient(trust_env=False, timeout=6) as client:
+        # Fly can spend more than six seconds waking a cold audio worker.
+        async with httpx.AsyncClient(trust_env=False, timeout=15) as client:
             response = await client.get(CUTTER + "/health")
             response.raise_for_status()
             info = response.json()
