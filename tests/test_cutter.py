@@ -22,6 +22,11 @@ def tone(hz=440):
 
 
 class CutterTest(unittest.IsolatedAsyncioTestCase):
+    def test_dns_refusal_is_distinct_from_resolver_failure(self):
+        header = b";; ->>HEADER<<- opcode: QUERY, status: REFUSED, id: 58385"
+        self.assertIs(cutter._dns_blocked(header), True)
+        self.assertIsNone(cutter._dns_blocked(header.replace(b"REFUSED", b"SERVFAIL")))
+
     def setUp(self):
         client = partial(httpx.AsyncClient, transport=httpx.ASGITransport(app=cutter.app))
         self.enterContext(patch("cut_client.httpx.AsyncClient", client))

@@ -5,7 +5,6 @@ import json
 import math
 import operator
 import os
-import socket
 import time
 from array import array
 from datetime import date
@@ -32,6 +31,18 @@ MAX_SOURCE_S = 180
 MAX_EDIT_S = 600
 
 
+def _dns_blocked(reply):
+    # Fly returns REFUSED, which libc conflates with transient DNS failures.
+    headers = [line for line in reply.splitlines() if line.startswith(b";; ->>HEADER<<-")]
+    if len(headers) == 1:
+        status = headers[0].partition(b"status: ")[2].partition(b",")[0]
+        if status in (b"REFUSED", b"NXDOMAIN"):
+            return True
+        if status == b"NOERROR":
+            return False
+    return None
+
+
 async def _isolation():
     count = blocked = None
     try:
@@ -41,13 +52,17 @@ async def _isolation():
             connections = reply.json()["connections"]
             if isinstance(connections, list):
                 count = len(connections)
-        loop = asyncio.get_running_loop()
-        async with asyncio.timeout(2):
-            await loop.getaddrinfo("example.com", 443, family=socket.AF_INET)
-        blocked = False
-    except socket.gaierror as exc:
-        if exc.errno in (socket.EAI_NONAME, getattr(socket, "EAI_NODATA", socket.EAI_NONAME)):
-            blocked = True
+        proc = await asyncio.create_subprocess_exec(
+            "dig", "-r", "+timeout=1", "+tries=1", "+noall", "+comments", "example.com.", "A",
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        try:
+            output, _ = await asyncio.wait_for(proc.communicate(), 2)
+            if proc.returncode == 0:
+                blocked = _dns_blocked(output)
+        finally:
+            if proc.returncode is None:
+                proc.kill()
+                await proc.wait()
     except (httpx.HTTPError, KeyError, TypeError, ValueError, OSError):
         pass
     return count, blocked
