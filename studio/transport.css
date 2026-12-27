@@ -21,11 +21,11 @@ audio.clip-source, .clip-transport[hidden] { display: none; }
   border: 0;
   border-radius: 50%;
   background: var(--action);
-  color: white;
+  color: var(--surface);
 }
 .clip-transport button[aria-label="Play"] rect,
 .clip-transport button[aria-label="Pause"] path { display: none; }
-.clip-transport button:hover:not(:disabled) { background: color-mix(in srgb, var(--action), black 15%); color: white; }
+.clip-transport button:hover:not(:disabled) { background: var(--pressed); color: var(--surface); }
 .clip-transport input {
   width: 100%;
   min-width: 0;

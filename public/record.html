@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#b9e1fb">
+<meta name="robots" content="noindex,nofollow">
+<title>Spool · Audio journal</title>
+<link rel="manifest" href="app.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="/spool.svg" type="image/svg+xml">
+<link rel="preload" as="font" type="font/woff2" href="/onest.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="/poltawski.woff2" crossorigin>
+<script src="/surface.js"></script>
+<link rel="stylesheet" href="/surface.css">
+<link rel="stylesheet" href="/stage.css">
+<link rel="stylesheet" href="record.css">
+<script src="/coast.js" defer></script>
+<script src="/thread.js" defer></script>
+<script src="device.js" defer></script>
+<script src="words.js" defer></script>
+<script src="captions.js" defer></script>
+<script src="story.js" defer></script>
+<script src="record.js" defer></script>
+</head>
+<body data-view="journal">
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-install" viewBox="0 0 256 256"><path d="M228,144v64a12,12,0,0,1-12,12H40a12,12,0,0,1-12-12V144a12,12,0,0,1,24,0v52H204V144a12,12,0,0,1,24,0Zm-108.49,8.49a12,12,0,0,0,17,0l40-40a12,12,0,0,0-17-17L140,115V32a12,12,0,0,0-24,0v83L96.49,95.51a12,12,0,0,0-17,17Z"/></symbol>
+  <symbol id="i-import" viewBox="0 0 256 256"><path d="M228,144v64a12,12,0,0,1-12,12H40a12,12,0,0,1-12-12V144a12,12,0,0,1,24,0v52H204V144a12,12,0,0,1,24,0ZM96.49,80.49,116,61v83a12,12,0,0,0,24,0V61l19.51,19.52a12,12,0,1,0,17-17l-40-40a12,12,0,0,0-17,0l-40,40a12,12,0,1,0,17,17Z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 256 256"><path d="M208,76H180V56A52,52,0,0,0,76,56V76H48A20,20,0,0,0,28,96V208a20,20,0,0,0,20,20H208a20,20,0,0,0,20-20V96A20,20,0,0,0,208,76ZM100,56a28,28,0,0,1,56,0V76H100ZM204,204H52V100H204Zm-60-52a16,16,0,1,1-16-16A16,16,0,0,1,144,152Z"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 256 256"><path d="M80,128V64a48,48,0,0,1,96,0v64a48,48,0,0,1-96,0Zm128,0a8,8,0,0,0-16,0,64,64,0,0,1-128,0,8,8,0,0,0-16,0,80.11,80.11,0,0,0,72,79.6V240a8,8,0,0,0,16,0V207.6A80.11,80.11,0,0,0,208,128Z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 256 256"><path d="M216,56V200a16,16,0,0,1-16,16H56a16,16,0,0,1-16-16V56A16,16,0,0,1,56,40H200A16,16,0,0,1,216,56Z"/></symbol>
+  <symbol id="i-weave" viewBox="0 0 256 256"><path d="M232,212H195.83A107.94,107.94,0,1,0,128,236l104,0a12,12,0,1,0,0-24ZM128,44a83.3,83.3,0,0,1,34.9,7.63Q153.21,56.45,144,62.14a227.58,227.58,0,0,0-32.13-16.58A84.49,84.49,0,0,1,128,44ZM79.33,59.6A201.6,201.6,0,0,1,122.5,77.31q-6.73,5.35-13,11.2A185.48,185.48,0,0,0,65,72.49,85,85,0,0,1,79.33,59.6ZM51.11,94.23a161.5,161.5,0,0,1,40.75,12.43q-5.44,6.25-10.44,12.9a145.86,145.86,0,0,0-35.37-9.92A83,83,0,0,1,51.11,94.23Zm2.76,73.23a83.49,83.49,0,0,1-9.66-33.83A122.15,122.15,0,0,1,67.79,140,228.76,228.76,0,0,0,53.87,167.46ZM71,189.67A205.38,205.38,0,0,1,186.1,67.42a85.36,85.36,0,0,1,11,12.86A187.87,187.87,0,0,0,84.55,199.86,84.08,84.08,0,0,1,71,189.67Zm51.67,22.15a84.08,84.08,0,0,1-16-2.55,163.87,163.87,0,0,1,101.07-107.4,83.43,83.43,0,0,1,3.52,15.78A148.76,148.76,0,0,0,122.71,211.82Zm26.4-2.51a124.78,124.78,0,0,1,61.31-65.15A84.25,84.25,0,0,1,149.11,209.31Z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 256 256"><path d="M232.49,215.51,185,168a92.12,92.12,0,1,0-17,17l47.53,47.54a12,12,0,0,0,17-17ZM44,112a68,68,0,1,1,68,68A68.07,68.07,0,0,1,44,112Z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 256 256"><path d="M240,128a15.74,15.74,0,0,1-7.6,13.51L88.32,229.65a16,16,0,0,1-16.2.3A15.86,15.86,0,0,1,64,216.13V39.87a15.86,15.86,0,0,1,8.12-13.82,16,16,0,0,1,16.2.3L232.4,114.49A15.74,15.74,0,0,1,240,128Z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 256 256"><path d="M216,48V208a16,16,0,0,1-16,16H160a16,16,0,0,1-16-16V48a16,16,0,0,1,16-16h40A16,16,0,0,1,216,48ZM96,32H56A16,16,0,0,0,40,48V208a16,16,0,0,0,16,16H96a16,16,0,0,0,16-16V48A16,16,0,0,0,96,32Z"/></symbol>
+  <symbol id="i-more" viewBox="0 0 256 256"><path d="M144,128a16,16,0,1,1-16-16A16,16,0,0,1,144,128ZM60,112a16,16,0,1,0,16,16A16,16,0,0,0,60,112Zm136,0a16,16,0,1,0,16,16A16,16,0,0,0,196,112Z"/></symbol>
+  <symbol id="i-down" viewBox="0 0 256 256"><path d="M216.49,104.49l-80,80a12,12,0,0,1-17,0l-80-80a12,12,0,0,1,17-17L128,159l71.51-71.52a12,12,0,0,1,17,17Z"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 256 256"><path d="M230.14,70.54,185.46,25.85a20,20,0,0,0-28.29,0L33.86,149.17A19.85,19.85,0,0,0,28,163.31V208a20,20,0,0,0,20,20H92.69a19.86,19.86,0,0,0,14.14-5.86L230.14,98.82a20,20,0,0,0,0-28.28ZM91,204H52V165l84-84,39,39ZM192,103,153,64l18.34-18.34,39,39Z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 256 256"><path d="M216,48H180V36A28,28,0,0,0,152,8H104A28,28,0,0,0,76,36V48H40a12,12,0,0,0,0,24h4V208a20,20,0,0,0,20,20H192a20,20,0,0,0,20-20V72h4a12,12,0,0,0,0-24ZM100,36a4,4,0,0,1,4-4h48a4,4,0,0,1,4,4V48H100Zm88,168H68V72H188ZM116,104v64a12,12,0,0,1-24,0V104a12,12,0,0,1,24,0Zm48,0v64a12,12,0,0,1-24,0V104a12,12,0,0,1,24,0Z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 256 256"><path d="M208.49,191.51a12,12,0,0,1-17,17L128,145,64.49,208.49a12,12,0,0,1-17-17L111,128,47.51,64.49a12,12,0,0,1,17-17L128,111l63.51-63.52a12,12,0,0,1,17,17L145,128Z"/></symbol>
+  <symbol id="i-next" viewBox="0 0 256 256"><path d="M244,56v48a12,12,0,0,1-12,12H184a12,12,0,1,1,0-24H201.1l-19-17.38c-.13-.12-.26-.24-.38-.37A76,76,0,1,0,127,204h1a75.53,75.53,0,0,0,52.15-20.72,12,12,0,0,1,16.49,17.45A99.45,99.45,0,0,1,128,228h-1.37A100,100,0,1,1,198.51,57.06L220,76.72V56a12,12,0,0,1,24,0Z"/></symbol>
+  <symbol id="i-headset" viewBox="0 0 256 256"><path d="M204.73,51.85A108.07,108.07,0,0,0,20,128v56a28,28,0,0,0,28,28H64a28,28,0,0,0,28-28V144a28,28,0,0,0-28-28H44.84A84.05,84.05,0,0,1,128,44h.64a83.7,83.7,0,0,1,82.52,72H192a28,28,0,0,0-28,28v40a28,28,0,0,0,28,28h16a28,28,0,0,0,28-28V128A107.34,107.34,0,0,0,204.73,51.85ZM64,140a4,4,0,0,1,4,4v40a4,4,0,0,1-4,4H48a4,4,0,0,1-4-4V140Zm148,44a4,4,0,0,1-4,4H192a4,4,0,0,1-4-4V144a4,4,0,0,1,4-4h20Z"/></symbol>
+  <symbol id="i-back" viewBox="0 0 256 256"><path d="M228,128a12,12,0,0,1-12,12H69l51.52,51.51a12,12,0,0,1-17,17l-72-72a12,12,0,0,1,0-17l72-72a12,12,0,0,1,17,17L69,116H216A12,12,0,0,1,228,128Z"/></symbol>
+  <symbol id="i-up" viewBox="0 0 256 256"><path d="M208.49,120.49a12,12,0,0,1-17,0L140,69V216a12,12,0,0,1-24,0V69L64.49,120.49a12,12,0,0,1-17-17l72-72a12,12,0,0,1,17,0l72,72A12,12,0,0,1,208.49,120.49Z"/></symbol>
+  <symbol id="i-lower" viewBox="0 0 256 256"><path d="M208.49,152.49l-72,72a12,12,0,0,1-17,0l-72-72a12,12,0,0,1,17-17L116,187V40a12,12,0,0,1,24,0V187l51.51-51.52a12,12,0,0,1,17,17Z"/></symbol>
+  <symbol id="i-add" viewBox="0 0 256 256"><path d="M228,128a12,12,0,0,1-12,12H140v76a12,12,0,0,1-24,0V140H40a12,12,0,0,1,0-24h76V40a12,12,0,0,1,24,0v76h76A12,12,0,0,1,228,128Z"/></symbol>
+  <symbol id="i-text" viewBox="0 0 256 256"><path d="M216.49,79.52l-56-56A12,12,0,0,0,152,20H56A20,20,0,0,0,36,40V216a20,20,0,0,0,20,20H200a20,20,0,0,0,20-20V88A12,12,0,0,0,216.49,79.52ZM160,57l23,23H160ZM60,212V44h76V92a12,12,0,0,0,12,12h48V212Zm112-80a12,12,0,0,1-12,12H96a12,12,0,0,1,0-24h64A12,12,0,0,1,172,132Zm0,40a12,12,0,0,1-12,12H96a12,12,0,0,1,0-24h64A12,12,0,0,1,172,172Z"/></symbol>
+</svg>
+<section id="capture" aria-label="Recorder">
+  <div class="scenery" aria-hidden="true"></div>
+  <canvas class="rope" aria-hidden="true"></canvas>
+  <header class="mast">
+    <a class="logo" href="/" aria-label="Spool home"><img src="/spool.svg" alt="" width="39" height="39">Spool</a>
+    <div class="tools">
+      <button id="install" type="button" title="Install Spool" aria-label="Install Spool"><svg class="icon " aria-hidden="true"><use href="#i-install"/></svg><span>Install app</span></button>
+      <details>
+        <summary aria-label="Privacy and storage" title="Privacy and storage"><svg class="icon " aria-hidden="true"><use href="#i-lock"/></svg></summary>
+        <div class="privacy-copy">
+        <h2>Your recordings</h2>
+        <p>Recordings and stories live in this browser or installed app. Anyone using the same profile can play them. Clearing site data, running low on storage or leaving private browsing can erase them. Export important audio to keep a separate copy.</p>
+        <p>Recording stops and saves when you leave the app. Only record with permission. Deleting an item here leaves any exported files and separate edits intact.</p>
+        <p id="policy">Two things send sound away, and only after you agree: live captions, while you record, and the recordings you choose for a story. Nothing is uploaded, backed up or published on its own.</p>
+      <a href="/listen"><svg class="icon " aria-hidden="true"><use href="#i-headset"/></svg>Open the public player</a></div>
+      </details>
+      <button type="button" id="motion"><svg class="icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M24,104a12,12,0,0,1,0-24h96a12,12,0,0,0,0-24,15.07,15.07,0,0,0-10.26,4.45,12,12,0,0,1-17-16.9A39.34,39.34,0,0,1,120,32a36,36,0,0,1,0,72ZM208,68a39.34,39.34,0,0,0-27.3,11.55,12,12,0,0,0,17,16.9A15.07,15.07,0,0,1,208,92a12,12,0,0,1,0,24H32a12,12,0,0,0,0,24H208a36,36,0,0,0,0-72Zm-56,84H40a12,12,0,0,0,0,24H152a12,12,0,0,1,0,24,15.11,15.11,0,0,1-10.27-4.45,12,12,0,1,0-17,16.9A39.34,39.34,0,0,0,152,224a36,36,0,0,0,0-72Z"/></svg></button>
+      <button type="button" id="theme" aria-label="Switch to dark mode">
+      <svg class="icon moon" viewBox="0 0 256 256" aria-hidden="true"><path d="M236.37,139.4a12,12,0,0,0-12-3A84.07,84.07,0,0,1,119.6,31.59a12,12,0,0,0-15-15A108.86,108.86,0,0,0,49.69,55.07,108,108,0,0,0,136,228a107.09,107.09,0,0,0,64.93-21.69,108.86,108.86,0,0,0,38.44-54.94A12,12,0,0,0,236.37,139.4Zm-49.88,47.74A84,84,0,0,1,68.86,69.51,84.93,84.93,0,0,1,92.27,48.29Q92,52.13,92,56A108.12,108.12,0,0,0,200,164q3.87,0,7.71-.27A84.79,84.79,0,0,1,186.49,187.14Z"/></svg>
+      <svg class="icon sun" viewBox="0 0 256 256" aria-hidden="true"><path d="M116,36V20a12,12,0,0,1,24,0V36a12,12,0,0,1-24,0Zm80,92a68,68,0,1,1-68-68A68.07,68.07,0,0,1,196,128Zm-24,0a44,44,0,1,0-44,44A44.05,44.05,0,0,0,172,128ZM51.51,68.49a12,12,0,1,0,17-17l-12-12a12,12,0,0,0-17,17Zm0,119-12,12a12,12,0,0,0,17,17l12-12a12,12,0,1,0-17-17ZM196,72a12,12,0,0,0,8.49-3.51l12-12a12,12,0,0,0-17-17l-12,12A12,12,0,0,0,196,72Zm8.49,115.51a12,12,0,0,0-17,17l12,12a12,12,0,0,0,17-17ZM48,128a12,12,0,0,0-12-12H20a12,12,0,0,0,0,24H36A12,12,0,0,0,48,128Zm80,80a12,12,0,0,0-12,12v16a12,12,0,0,0,24,0V220A12,12,0,0,0,128,208Zm108-92H220a12,12,0,0,0,0,24h16a12,12,0,0,0,0-24Z"/></svg></button>
+    </div>
+  </header>
+  <div class="transport">
+    <p id="heading"></p>
+    <output id="elapsed" class="clock" aria-live="off">00:00</output>
+    <div class="deck">
+      <button id="captions" type="button" aria-pressed="false">
+        <svg class="icon" viewBox="0 0 256 256" aria-hidden="true"><path class="yes" d="M224,44H32A20,20,0,0,0,12,64V192a20,20,0,0,0,20,20H224a20,20,0,0,0,20-20V64A20,20,0,0,0,224,44Zm-4,144H36V68H220ZM48,128a12,12,0,0,1,12-12H76a12,12,0,0,1,0,24H60A12,12,0,0,1,48,128Zm56,0a12,12,0,0,1,12-12h80a12,12,0,0,1,0,24H116A12,12,0,0,1,104,128ZM48,164a12,12,0,0,1,12-12h80a12,12,0,0,1,0,24H60A12,12,0,0,1,48,164Zm160,0a12,12,0,0,1-12,12H180a12,12,0,0,1,0-24h16A12,12,0,0,1,208,164Z"/><path class="no" d="M48,128a12,12,0,0,1,12-12H76a12,12,0,0,1,0,24H60A12,12,0,0,1,48,128Zm168.88,79.93a12,12,0,1,1-17.76,16.14l-11-12.07H32a20,20,0,0,1-20-20V64A20,20,0,0,1,32,44h4.68a12,12,0,0,1,20.2-12.07ZM166.33,188l-10.91-12H60a12,12,0,0,1,0-24h73.6l-10.91-12H116a12,12,0,0,1-10.1-18.47L57.24,68H36V188ZM224,44H116.6a12,12,0,0,0,0,24H220V182.94a12,12,0,0,0,24,0V64A20,20,0,0,0,224,44Zm-28,96a12,12,0,0,0,0-24H182.06a12,12,0,0,0,0,24Z"/></svg>
+        <span>Captions off</span>
+      </button>
+      <button id="record" class="wound" type="button" disabled aria-keyshortcuts="Space" aria-describedby="saveHint">
+        <svg class="icon start" aria-hidden="true"><use href="#i-mic"/></svg><svg class="icon stop" aria-hidden="true"><use href="#i-stop"/></svg>
+        <span id="recordText" class="sr-only">Record</span>
+      </button>
+    </div>
+    <p id="saveHint" class="sr-only">Record with permission. Recordings stop at 90 seconds and save on this device.</p>
+  </div>
+  <div id="loom" hidden>
+    <canvas aria-hidden="true"></canvas>
+    <ol id="strands" aria-hidden="true"></ol>
+    <input id="seek" type="range" min="0" max="1" step="0.05" value="0" aria-label="Seek in story" hidden>
+    <button id="tell" class="wound" type="button"><span id="waited" hidden></span><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg></button>
+    <p id="times" hidden><output id="at" aria-live="off"></output><span id="whole"></span></p>
+  </div>
+</section>
+<main id="library">
+  <div id="feedback"><p id="message" role="status"></p></div>
+  <div id="journal" class="view" role="region" aria-labelledby="libraryTitle">
+  <div class="bar">
+    <h1 id="libraryTitle" tabindex="-1">My journal</h1>
+    <div class="actions">
+      <button type="button" id="import" title="Import recordings" aria-label="Import recordings" disabled><svg class="icon " aria-hidden="true"><use href="#i-import"/></svg><span>Import</span></button>
+      <input id="files" type="file" multiple accept="audio/*,.wav,.m4a,.mp3,.webm" hidden>
+      <button type="button" class="primary" id="weave" hidden><svg class="icon " aria-hidden="true"><use href="#i-weave"/></svg>Weave a story</button>
+    </div>
+  </div>
+  <div id="filters" hidden>
+    <div class="tabs" role="group" aria-label="Show entries">
+      <button type="button" data-kind="all" aria-pressed="true">All entries</button>
+      <button type="button" data-kind="take" aria-pressed="false">Recordings</button>
+      <button type="button" data-kind="story" aria-pressed="false">Stories</button>
+    </div>
+    <button type="button" id="searchButton" aria-label="Search journal" title="Search journal" aria-expanded="false" aria-controls="find"><svg class="icon " aria-hidden="true"><use href="#i-search"/></svg></button>
+  </div>
+  <div id="find" hidden><svg class="icon " aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="query" placeholder="Search titles and transcripts" aria-label="Search titles and transcripts"><button id="endSearch" type="button" aria-label="Close search"><svg class="icon " aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <section id="selectionBar" aria-label="Story selection" hidden>
+    <button type="button" class="back" aria-label="Back to journal" title="Back to journal"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
+    <h1>Choose up to 3</h1><p id="selection" class="sr-only" aria-live="polite"></p>
+    <button type="button" id="next" class="primary" disabled>Continue</button>
+  </section>
+  <ul id="entries"></ul>
+  <div id="empty" hidden>
+    <h2 id="emptyTitle"></h2><p id="emptyCopy"></p>
+    <button type="button" id="another" hidden><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg>Another prompt</button>
+    <button type="button" id="showAll" hidden>Show all entries</button>
+  </div>
+  <footer><button id="storage" type="button"><svg class="icon " aria-hidden="true"><use href="#i-lock"/></svg>Saved on this device</button><a href="/listen"><svg class="icon " aria-hidden="true"><use href="#i-headset"/></svg>Listen to Spool</a></footer>
+  </div>
+
+  <section id="live" class="view" aria-labelledby="liveTitle" hidden>
+    <div class="bar"><h1 id="liveTitle" tabindex="-1"></h1><button type="button" id="leaveLive" class="primary" hidden>Done</button></div>
+    <div id="written"></div>
+    <canvas id="unwritten" aria-hidden="true"></canvas>
+    <p id="liveState" class="soft" role="status"></p>
+  </section>
+
+  <form id="compose" class="view" aria-labelledby="composeTitle" autocomplete="off" novalidate hidden>
+    <div class="bar"><button type="button" class="back" aria-label="Back to choosing" title="Back to choosing"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button><h1 id="composeTitle" tabindex="-1">New story</h1><span id="total"></span></div>
+    <ol id="chosen"></ol>
+    <button type="button" id="addMore"><svg class="icon" aria-hidden="true"><use href="#i-add"/></svg>Add a recording</button>
+    <div class="shape">
+      <fieldset>
+        <legend>Length</legend>
+        <div class="scale">
+          <label><input type="radio" name="lengthTarget" value="0" checked>Automatic</label>
+          <label><input type="radio" name="lengthTarget" value="30">Up to 30 s</label>
+          <label><input type="radio" name="lengthTarget" value="60">Up to 1 min</label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Detail</legend>
+        <div class="scale">
+          <label><input type="radio" name="detail" value="concise">Concise</label>
+          <label><input type="radio" name="detail" value="balanced" checked>Balanced</label>
+          <label><input type="radio" name="detail" value="detailed">Detailed</label>
+        </div>
+      </fieldset>
+      <label class="check" id="everyRow"><input type="checkbox" id="every" checked> Include every recording</label>
+      <p id="outcome" aria-live="polite"></p>
+    </div>
+    <section id="permission" aria-labelledby="permissionTitle">
+      <h2 id="permissionTitle">Before you create it</h2>
+      <div class="soft">
+        <p>Only these recordings leave this device. Fly.io passes the sound to Deepgram, which writes it down with model improvement off. Claude Sonnet 5.6 reads the words, split into passages, and measurements of the speech, such as pauses. It never gets the sound.</p>
+        <p>Long numbers, web addresses and email addresses are masked where Spool recognises them. Masking can miss words.</p>
+        <p>Anthropic normally keeps what Claude reads and answers for up to 30 days, with safety and legal exceptions.</p>
+        <details><summary>Processing and retention</summary>
+          <p>Deepgram receives the sound before masking. Its usage logs can remain for 90 days and summaries longer. Spool keeps a random run ID, the time, duration, edit type and outcome. Nothing enters Box, Pinecone or the public feed, and your story is saved only on this device.</p>
+          <p>Flagged content may be kept by Anthropic for up to two years and safety scores for seven. Legal obligations can extend retention.</p>
+          <p>Cancelling stops the wait. It cannot call back what was already sent.</p>
+          <dl id="disclosures"></dl>
+        </details>
+      </div>
+      <label class="check"><input type="checkbox" id="agree" required autocomplete="off"><span>Everyone in these recordings agrees. Send them to Fly.io and Deepgram, and their words to Claude, for this story.</span></label>
+      <div id="corrections" hidden>
+        <label class="check"><input type="checkbox" id="share" autocomplete="off"><span id="shareText"></span></label>
+        <details><summary>Read the words this sends</summary><dl id="sharing"></dl></details>
+      </div>
+      <p id="kept" class="soft" hidden></p>
+    </section>
+    <div class="send"><p id="progress" role="status" tabindex="-1"></p><button type="button" id="without" hidden>Create without my corrections</button><button type="button" id="recheck" hidden>Check again</button><button type="submit" class="primary" id="send" disabled>Create story</button></div>
+  </form>
+
+  <section id="making" class="view" aria-labelledby="makingTitle" hidden>
+    <h1 id="makingTitle" tabindex="-1">Creating your story</h1>
+    <p id="makingNote" role="status"></p>
+    <p id="lastTime" class="soft"></p>
+    <button type="button" id="stopMaking">Cancel</button>
+    <div id="waiting"></div>
+  </section>
+
+  <article id="story" class="view" aria-labelledby="storyTitle" hidden>
+    <div class="bar"><button type="button" class="back" aria-label="Back to journal" title="Back to journal"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button><h1 id="storyTitle" tabindex="-1"></h1><div id="storyMenu"></div></div>
+    <p id="storyMeta" class="meta"></p>
+    <div id="telling" class="words"></div>
+    <div class="amend"><button type="button" id="editStory"></button><p id="editNote" class="soft" hidden>Only the words change. The recording stays as it was said.</p></div>
+  </article>
+</main>
+
+<dialog id="renameDialog" aria-labelledby="renameHeading">
+  <form id="renameForm">
+    <h2 id="renameHeading">Rename entry</h2>
+    <input type="text" id="title" required maxlength="100" autocomplete="off" aria-label="Entry title">
+    <div class="actions"><button type="button" id="cancelName">Cancel</button><button class="primary">Save name</button></div>
+  </form>
+</dialog>
+
+<dialog id="installHelp" aria-labelledby="installTitle">
+  <h2 id="installTitle">Add Spool to your home screen</h2>
+  <p id="instructions"></p>
+  <p class="soft" id="offlineStatus"></p>
+  <form method="dialog"><button class="primary">Done</button></form>
+</dialog>
+<dialog id="deleteDialog" aria-labelledby="deleteTitle">
+  <h2 id="deleteTitle">Delete from this device?</h2>
+  <p id="deleteName"></p>
+  <p>This removes the saved audio and its words from this browser.</p>
+  <form method="dialog" class="actions">
+    <button value="cancel" autofocus>Cancel</button>
+    <button value="remove" class="danger">Delete</button>
+  </form>
+</dialog>
+<dialog id="captionSheet" aria-labelledby="captionTitle">
+  <h2 id="captionTitle" tabindex="-1" autofocus>Live captions</h2>
+  <div id="captionTerms">
+    <p>Your words appear on the page while you talk, a few seconds behind you.</p>
+    <p>While captions are on, the sound from your microphone leaves this device a few seconds at a time. It goes through Fly.io to Deepgram, which sends the words back. Deepgram’s model improvement is off.</p>
+    <p>Spool keeps the words on this device, with the recording. Captions turn off when you leave Spool, and you can turn them off at any time. Sound already sent can’t be called back.</p>
+    <p>Turn them on only if everyone who can be heard agrees.</p>
+    <label class="pick">Language <select id="captionLanguage"></select></label>
+    <dl id="captionDetails"></dl>
+  </div>
+  <p id="captionNote" role="status"></p>
+  <form method="dialog" class="actions">
+    <button value="no" id="captionNo">Not now</button>
+    <button value="yes" id="captionYes" class="primary">Turn on captions</button>
+  </form>
+</dialog>
+<dialog id="stopDialog" aria-labelledby="stopTitle">
+  <h2 id="stopTitle">Stop creating this story?</h2>
+  <p>Your recordings stay on this device. Sound that was already sent can’t be called back.</p>
+  <form method="dialog" class="actions">
+    <button value="keep" autofocus>Keep creating</button>
+    <button value="stop" class="danger">Stop</button>
+  </form>
+</dialog>
+</body>
+</html>

@@ -7,7 +7,7 @@ input[type=checkbox] {
 input[type=checkbox]:checked { background:var(--action); border-color:var(--action); }
 input[type=checkbox]:checked::before {
   content:""; width:5px; height:9px; margin-top:-2px;
-  border:solid #fff; border-width:0 2px 2px 0; transform:rotate(45deg);
+  border:solid var(--surface); border-width:0 2px 2px 0; transform:rotate(45deg);
 }
 @media (forced-colors:active) { input[type=checkbox] { appearance:auto; } }
 .permit { display:flex; align-items:flex-start; gap:.65rem; cursor:pointer; padding-block:.65rem; font-size:.97rem; }
@@ -27,12 +27,11 @@ input[type=checkbox]:checked::before {
 #record { min-width:145px; }
 #record:disabled { opacity:.82; }
 #live h2 span { font-size:.97rem; font-weight:510; color:var(--muted); letter-spacing:0; margin-left:6px; }
-#record:enabled, #make:enabled { box-shadow:0 5px 11px -6px #1421d272; }
 #import { background:var(--surface); }
 #import:hover { color:var(--blue); }
 body:not(.recording) #record svg>rect, .recording #record g { display:none; }
-.recording #record { background:#d62046; }
-.recording #record:hover { background:#b70f36; }
+#record { background:var(--voice-button); color:var(--surface); }
+#record:hover:not(:disabled) { background:var(--voice-press); }
 #clock { font-size:1.25rem; font-weight:660; font-variant-numeric:tabular-nums; margin-inline:6px; }
 #limits, .mode { font-size:.895rem; line-height:1.6; }
 .desk { width:min(var(--measure),910px); margin:auto; }
@@ -79,6 +78,7 @@ body:not(.recording) #record svg>rect, .recording #record g { display:none; }
 #previewOptions p { max-width:65ch; }
 #storyOptions { min-width:0; margin:1rem 0 0; border:0; padding:0; }
 #storyOptions legend { font-size:.95rem; font-weight:610; padding:0 0 .45rem; }
+#storyOptions .language { justify-content:flex-start; margin:.85rem 0 .4rem; }
 .detail-scale {
   display:flex; width:min(100%, 26rem); background:var(--raised);
   border-radius:11px; padding:4px; gap:3px;
@@ -89,7 +89,7 @@ body:not(.recording) #record svg>rect, .recording #record g { display:none; }
 }
 .detail-scale input { position:absolute; inset:0; margin:0; width:100%; height:100%; opacity:0; cursor:inherit; }
 .detail-scale label:hover { background:var(--surface); }
-.detail-scale label:has(:checked) { background:var(--action); color:white; }
+.detail-scale label:has(:checked) { background:var(--action); color:var(--surface); }
 .detail-scale label:has(:focus-visible) { outline:3px solid var(--blue); outline-offset:3px; }
 .detail-scale label:has(:disabled) { opacity:.65; cursor:default; }
 @media (forced-colors:active) {

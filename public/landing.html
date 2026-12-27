@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Spool · A voice journal</title>
+<meta name="description" content="Record voice notes throughout the day. Spool edits them into a story you can listen to or read.">
+<link rel="icon" href="/spool.svg" type="image/svg+xml">
+<link rel="alternate" type="application/rss+xml" title="Spool" href="/feed.xml">
+<link rel="preload" href="/poltawski.woff2" as="font" type="font/woff2" crossorigin>
+<script src="/surface.js"></script>
+<link rel="stylesheet" href="/surface.css">
+<link rel="stylesheet" href="/landing.css">
+<script src="/coast.js" defer></script>
+<script src="/thread.js" defer></script>
+<script src="/landing.js" defer></script>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="mic" viewBox="0 0 256 256"><path d="M80,128V64a48,48,0,0,1,96,0v64a48,48,0,0,1-96,0Zm128,0a8,8,0,0,0-16,0,64,64,0,0,1-128,0,8,8,0,0,0-16,0,80.11,80.11,0,0,0,72,79.6V240a8,8,0,0,0,16,0V207.6A80.11,80.11,0,0,0,208,128Z"/></symbol>
+  <symbol id="play" viewBox="0 0 256 256"><path d="M240,128a15.74,15.74,0,0,1-7.6,13.51L88.32,229.65a16,16,0,0,1-16.2.3A15.86,15.86,0,0,1,64,216.13V39.87a15.86,15.86,0,0,1,8.12-13.82,16,16,0,0,1,16.2.3L232.4,114.49A15.74,15.74,0,0,1,240,128Z"/></symbol>
+  <symbol id="pause" viewBox="0 0 256 256"><path d="M216,48V208a16,16,0,0,1-16,16H160a16,16,0,0,1-16-16V48a16,16,0,0,1,16-16h40A16,16,0,0,1,216,48ZM96,32H56A16,16,0,0,0,40,48V208a16,16,0,0,0,16,16H96a16,16,0,0,0,16-16V48A16,16,0,0,0,96,32Z"/></symbol>
+  <symbol id="close" viewBox="0 0 256 256"><path d="M208.49,191.51a12,12,0,0,1-17,17L128,145,64.49,208.49a12,12,0,0,1-17-17L111,128,47.51,64.49a12,12,0,0,1,17-17L128,111l63.51-63.52a12,12,0,0,1,17,17L145,128Z"/></symbol>
+  <symbol id="out" viewBox="0 0 256 256"><path d="M204,64V168a12,12,0,0,1-24,0V93L72.49,200.49a12,12,0,0,1-17-17L163,76H88a12,12,0,0,1,0-24H192A12,12,0,0,1,204,64Z"/></symbol>
+  <symbol id="list" viewBox="0 0 256 256"><path d="M228,128a12,12,0,0,1-12,12H40a12,12,0,0,1,0-24H216A12,12,0,0,1,228,128ZM40,76H216a12,12,0,0,0,0-24H40a12,12,0,0,0,0,24ZM216,180H40a12,12,0,0,0,0,24H216a12,12,0,0,0,0-24Z"/></symbol>
+  <symbol id="again" viewBox="0 0 256 256"><path d="M244,56v48a12,12,0,0,1-12,12H184a12,12,0,1,1,0-24H201.1l-19-17.38c-.13-.12-.26-.24-.38-.37A76,76,0,1,0,127,204h1a75.53,75.53,0,0,0,52.15-20.72,12,12,0,0,1,16.49,17.45A99.45,99.45,0,0,1,128,228h-1.37A100,100,0,1,1,198.51,57.06L220,76.72V56a12,12,0,0,1,24,0Z"/></symbol>
+</svg>
+<header class="mast" data-on="sky">
+  <a class="logo" href="/"><img src="/spool.svg" alt="" width="40" height="40">Spool</a>
+  <nav id="links" aria-label="On this page">
+    <a href="#how">How it works</a>
+    <a href="#privacy">Privacy</a>
+    <a href="#credits">Credits</a>
+  </nav>
+  <a class="open" href="/record/">Open journal</a>
+  <button id="motion" type="button"><svg class="i" viewBox="0 0 256 256" aria-hidden="true"><path class="wind" d="M24,104a12,12,0,0,1,0-24h96a12,12,0,0,0,0-24,15.07,15.07,0,0,0-10.26,4.45,12,12,0,0,1-17-16.9A39.34,39.34,0,0,1,120,32a36,36,0,0,1,0,72ZM208,68a39.34,39.34,0,0,0-27.3,11.55,12,12,0,0,0,17,16.9A15.07,15.07,0,0,1,208,92a12,12,0,0,1,0,24H32a12,12,0,0,0,0,24H208a36,36,0,0,0,0-72Zm-56,84H40a12,12,0,0,0,0,24H152a12,12,0,0,1,0,24,15.11,15.11,0,0,1-10.27-4.45,12,12,0,1,0-17,16.9A39.34,39.34,0,0,0,152,224a36,36,0,0,0,0-72Z"/></svg></button>
+  <button id="theme" type="button" aria-label="Switch to dark mode"><svg class="i moon" viewBox="0 0 256 256" aria-hidden="true"><path d="M236.37,139.4a12,12,0,0,0-12-3A84.07,84.07,0,0,1,119.6,31.59a12,12,0,0,0-15-15A108.86,108.86,0,0,0,49.69,55.07,108,108,0,0,0,136,228a107.09,107.09,0,0,0,64.93-21.69,108.86,108.86,0,0,0,38.44-54.94A12,12,0,0,0,236.37,139.4Zm-49.88,47.74A84,84,0,0,1,68.86,69.51,84.93,84.93,0,0,1,92.27,48.29Q92,52.13,92,56A108.12,108.12,0,0,0,200,164q3.87,0,7.71-.27A84.79,84.79,0,0,1,186.49,187.14Z"/></svg><svg class="i sun" viewBox="0 0 256 256" aria-hidden="true"><path d="M116,36V20a12,12,0,0,1,24,0V36a12,12,0,0,1-24,0Zm80,92a68,68,0,1,1-68-68A68.07,68.07,0,0,1,196,128Zm-24,0a44,44,0,1,0-44,44A44.05,44.05,0,0,0,172,128ZM51.51,68.49a12,12,0,1,0,17-17l-12-12a12,12,0,0,0-17,17Zm0,119-12,12a12,12,0,0,0,17,17l12-12a12,12,0,1,0-17-17ZM196,72a12,12,0,0,0,8.49-3.51l12-12a12,12,0,0,0-17-17l-12,12A12,12,0,0,0,196,72Zm8.49,115.51a12,12,0,0,0-17,17l12,12a12,12,0,0,0,17-17ZM48,128a12,12,0,0,0-12-12H20a12,12,0,0,0,0,24H36A12,12,0,0,0,48,128Zm80,80a12,12,0,0,0-12,12v16a12,12,0,0,0,24,0V220A12,12,0,0,0,128,208Zm108-92H220a12,12,0,0,0,0,24h16a12,12,0,0,0,0-24Z"/></svg></button>
+  <button id="menu" type="button" aria-expanded="false" aria-controls="links" aria-label="Menu"><svg class="i" aria-hidden="true"><use href="#list"/></svg></button>
+</header>
+<main>
+<section class="hero" data-ground="sky">
+  <div class="scenery" aria-hidden="true"></div>
+  <canvas class="rope" aria-hidden="true"></canvas>
+  <div class="cover">
+    <h1>Your day,<br>in your own <span id="voice">voice.</span></h1>
+    <div class="swap">
+      <p class="pitch">Record a few voice notes. Spool edits them into a story you can play back or read.</p>
+      <p class="now" id="now" hidden></p>
+    </div>
+    <div class="actions">
+      <a class="button primary" href="/record/"><svg class="i" aria-hidden="true"><use href="#mic"/></svg>Open journal</a>
+      <button class="button paper" id="hear" type="button"><svg class="i" aria-hidden="true"><use href="#play"/></svg><svg class="i" aria-hidden="true"><use href="#pause"/></svg><span>Hear an example</span></button>
+    </div>
+    <p class="sample" id="sample" hidden>Sample story, synthetic voice</p>
+  </div>
+</section>
+
+<section class="how" id="how" data-ground="open" aria-label="How it works">
+  <div class="stage">
+    <div class="sky" aria-hidden="true"><img class="cloud" src="/cloud.webp" width="1080" height="360" alt="" loading="lazy"><img class="cloud" src="/cloud.webp" width="1080" height="360" alt="" loading="lazy"></div>
+    <canvas class="yarn" aria-hidden="true"></canvas>
+    <div class="step" data-step="0">
+      <h2>Record when you feel like it.</h2>
+      <p>A thought on the bus. Something your kid said at breakfast.<span class="more"> Up to 90 seconds each, with live captions if you like.</span></p>
+    </div>
+    <div class="notes">
+      <article class="note" data-note="0">
+        <header><button class="round" type="button" aria-label="Play The long way home"><svg class="i" aria-hidden="true"><use href="#play"/></svg><svg class="i" aria-hidden="true"><use href="#pause"/></svg></button><h3>The long way home</h3><span class="length">0:21</span></header>
+        <div class="wave"></div>
+        <p>I missed the bus on purpose today. I wanted to see if the pear tree by the laundromat had finally bloomed. <mark>On my walk home, I helped a man in slippers take a picture of a single pear blossom. I held the branch still for him.</mark> He showed me the picture afterwards. You could see the little veins in each petal. He said he was going to send it to his sister.</p>
+      </article>
+      <article class="note" data-note="1">
+        <header><button class="round" type="button" aria-label="Play A little idea for Sunday"><svg class="i" aria-hidden="true"><use href="#play"/></svg><svg class="i" aria-hidden="true"><use href="#pause"/></svg></button><h3>A little idea for Sunday</h3><span class="length">0:20</span></header>
+        <div class="wave"></div>
+        <p>I found a roll of film in the back of the kitchen drawer. It was right under all those rubber bands we keep saving. <mark>I’ve got an idea for Sunday. Let’s take the old camera and give ourselves six pictures each. Same roll of film, same walk.</mark> I bet we’ll notice completely different things. We could get two sets of prints and swap them over breakfast.</p>
+      </article>
+      <article class="note" data-note="2">
+        <header><button class="round" type="button" aria-label="Play First light at the pier"><svg class="i" aria-hidden="true"><use href="#play"/></svg><svg class="i" aria-hidden="true"><use href="#pause"/></svg></button><h3>First light at the pier</h3><span class="length">0:19</span></header>
+        <div class="wave"></div>
+        <p>We got up so early this morning that the bakery was still closed. We walked all the way down to the water in the dark. <mark>At the pier, I used my last shot on our two mugs of tea, sitting side by side on the railing. You took yours a second later. I thought you were pointing at the water. When we got the film back, there I was, blowing on my tea.</mark></p>
+      </article>
+    </div>
+    <div class="step" data-step="1">
+      <h2>Pick up to three notes.</h2>
+      <p>Spool finds the parts that go together and cuts them from your recordings.</p>
+    </div>
+    <div class="step" data-step="2">
+      <h2>Play it back or read along.</h2>
+      <p>Tap a line to hear it. Keep the story in your journal or download an MP3.</p>
+    </div>
+    <article class="story" aria-label="Six pictures each">
+      <header><button class="round" id="toggle" type="button" aria-label="Play Six pictures each"><svg class="i" aria-hidden="true"><use href="#play"/></svg><svg class="i" aria-hidden="true"><use href="#pause"/></svg></button><h3>Six pictures each</h3><span class="length" id="time">0:28</span></header>
+      <div class="wave"><input id="seek" type="range" min="0" max="27.585" step=".01" value="0" aria-label="Position in the story"></div>
+      <p class="lines"><span role="button" tabindex="0" data-from="0" data-at="0">On my walk home, I helped a man in slippers take a picture of a single pear blossom.</span> <span role="button" tabindex="0" data-from="0" data-at="5.6">I held the branch still for him.</span> <span role="button" tabindex="0" data-from="1" data-at="7.125">I’ve got an idea for Sunday.</span> <span role="button" tabindex="0" data-from="1" data-at="9.138">Let’s take the old camera and give ourselves six pictures each.</span> <span role="button" tabindex="0" data-from="1" data-at="12.93">Same roll of film, same walk.</span> <span role="button" tabindex="0" data-from="2" data-at="15.083">At the pier, I used my last shot on our two mugs of tea, sitting side by side on the railing.</span> <span role="button" tabindex="0" data-from="2" data-at="20.6">You took yours a second later.</span> <span role="button" tabindex="0" data-from="2" data-at="22.6">I thought you were pointing at the water.</span> <span role="button" tabindex="0" data-from="2" data-at="24.3">When we got the film back, there I was, blowing on my tea.</span></p>
+      <p class="byline">Three sample notes, edited into one story. Synthetic voice.</p>
+      <p id="audioError" role="status"></p>
+    </article>
+  </div>
+</section>
+
+<section class="where" id="privacy" data-ground="paper" aria-labelledby="whereTitle">
+  <div class="about">
+    <h2 id="whereTitle">Where your notes go</h2>
+    <p>Recording and playing back need only your device. Sound leaves it for two things, live captions and stories. Each one asks you first.</p>
+  </div>
+  <div class="route">
+    <svg id="line" aria-hidden="true"><path/></svg>
+    <ol>
+      <li><h3>Your device</h3><p>Recordings stay in this browser or the installed app. Anyone who uses the same browser profile can play them. Download a copy before clearing site data.</p></li>
+      <li><h3><a href="https://fly.io/" target="_blank" rel="noopener">Fly.io</a></h3><p>Receives what you say while live captions are on, or the notes you choose for a story. Nothing else is sent.</p></li>
+      <li><h3><a href="https://deepgram.com/" target="_blank" rel="noopener">Deepgram</a></h3><p>Writes down the words. Its model improvement is off.</p></li>
+      <li><h3><a href="https://www.anthropic.com/claude" target="_blank" rel="noopener">Claude</a></h3><p>For a story, Claude Sonnet 5.6 reads the words and measurements of the speech, then picks the passages. It never receives your audio. Anthropic normally keeps what it reads and answers for up to 30 days, with safety and legal exceptions.</p></li>
+      <li><h3>Your device again</h3><p>The story and its words are saved here. Nothing from your journal enters Box, Pinecone or the public player.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="dusk" data-ground="sky">
+  <div class="view">
+    <div class="scenery" aria-hidden="true"></div>
+    <canvas class="rope" aria-hidden="true"></canvas>
+    <div class="ask">
+      <h2 id="question">What do you want to remember?</h2>
+      <a class="mic" href="/record/" aria-label="Open journal"><svg class="i" aria-hidden="true"><use href="#mic"/></svg></a>
+      <button id="another" type="button"><svg class="i" aria-hidden="true"><use href="#again"/></svg>Another prompt</button>
+    </div>
+    <a class="flight" href="https://fly.io/" target="_blank" rel="noopener"><img src="/balloon.webp" width="105" height="152" alt="" loading="lazy"><span>Built on <b>Fly.io</b></span></a>
+  </div>
+</section>
+</main>
+
+<footer id="credits" data-ground="night">
+  <div>
+    <h2>Behind Spool</h2>
+    <p>Built for <a href="https://fly.io/">Fly.io</a>’s <a href="https://fly.io/hackmas/">Hack-mas</a>.</p>
+  </div>
+  <dl>
+    <div><dt>Captions and stories</dt><dd><a href="https://fly.io/sprites/">Fly Sprites</a> run the editor and a separate audio cutter. <a href="https://deepgram.com/">Deepgram</a> turns speech into words. <a href="https://www.anthropic.com/claude">Claude Sonnet 5.6</a> picks the passages. <a href="https://ffmpeg.org/">FFmpeg</a> cuts the original audio.</dd></div>
+    <div><dt>In the studio</dt><dd><a href="https://www.box.com/">Box</a> holds the studio’s recordings and drafts. <a href="https://www.pinecone.io/">Pinecone</a> helps find related passages. Both are separate from your personal journal.</dd></div>
+    <div><dt>On this page</dt><dd>Type set in <a href="https://fonts.google.com/specimen/Poltawski+Nowy">Poltawski Nowy</a> and <a href="https://fonts.google.com/specimen/Onest">Onest</a>. Icons by <a href="https://phosphoricons.com/">Phosphor</a>. Artwork made with <a href="https://openai.com/">OpenAI</a>. The sample notes are fictional and voiced with <a href="https://huggingface.co/hexgrad/Kokoro-82M">Kokoro</a>.</dd></div>
+  </dl>
+  <a class="player" href="/listen">Open the public player<svg class="i" aria-hidden="true"><use href="#out"/></svg></a>
+  <div class="signoff" aria-hidden="true"><img src="/spool.svg" alt=""><span><i>S</i><i>p</i><i>o</i><i>o</i><i>l</i></span></div>
+</footer>
+<audio id="audio" preload="none" src="/example.mp3"></audio>
+<audio id="raw" preload="none"></audio>
+</body>
+</html>

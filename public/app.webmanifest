@@ -1,0 +1,15 @@
+{
+  "id": "/record/",
+  "name": "Spool Voice Recorder",
+  "short_name": "Spool",
+  "description": "Record voice notes on this device and choose which ones to turn into a story.",
+  "start_url": "/record/",
+  "scope": "/record/",
+  "display": "standalone",
+  "background_color": "#b9e1fb",
+  "theme_color": "#b9e1fb",
+  "icons": [
+    {"src": "icon-192.png", "type": "image/png", "sizes": "192x192"},
+    {"src": "icon-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any maskable"}
+  ]
+}

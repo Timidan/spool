@@ -45,7 +45,7 @@ async def private(request, call_next):
                 or urlsplit(origin).hostname != "127.0.0.1"):
             return Response(status_code=403)
         if path not in {"/", "/try", "/spool.svg", "/studio.css", "/rehearsal.js", "/capture.js",
-                         "/surface.css", "/surface.js", "/reels.js", "/onest.woff2",
+                         "/surface.css", "/surface.js", "/reels.js", "/thread.js", "/onest.woff2", "/poltawski.woff2",
                          "/transport.css", "/transport.js",
                          "/api/local-caption", "/api/local-preview"}:
             return Response(status_code=404)
@@ -58,7 +58,7 @@ async def private(request, call_next):
         if not length.isdigit() or len(length) > 9 or int(length) > (rehearsal.LIMIT + 16384 if LOCAL else 4096):
             return Response(status_code=413)
     reply = await call_next(request)
-    mic = LOCAL and path in ("/", "/try")
+    mic = (LOCAL and path in ("/", "/try")) or path == "/record/"
     reply.headers.update({"Cache-Control":"no-store", "Referrer-Policy":"no-referrer",
                           "Content-Security-Policy":"default-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'",
                           "Permissions-Policy":"microphone=(self)" if mic else "microphone=()",
@@ -79,7 +79,9 @@ async def icon():
 @app.get("/surface.css")
 @app.get("/surface.js")
 @app.get("/reels.js")
+@app.get("/thread.js")
 @app.get("/onest.woff2")
+@app.get("/poltawski.woff2")
 async def surface(request: Request):
     return FileResponse(STUDIO.parent / "public" / request.url.path.rsplit("/", 1)[-1])
 
@@ -117,6 +119,16 @@ if LOCAL:
 @app.get("/transport.js")
 async def asset(request: Request):
     return FileResponse(STUDIO / request.url.path.rsplit("/",1)[-1])
+
+
+if not LOCAL:
+    import listener
+
+    app.add_api_route("/record/", listener.pocket_recorder, methods=["GET"])
+    app.add_api_route("/record/{asset}", listener.recorder_asset, methods=["GET"])
+    for path in ("/coast.js", "/stage.css", "/daylight.webp", "/evening.webp", "/sunlight.webp", "/twilight.webp",
+                 "/daylight-map.png", "/sunlight-map.png", "/shore-map.png"):
+        app.add_api_route(path, listener.asset, methods=["GET"])
 
 
 def iso(value):

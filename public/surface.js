@@ -1,6 +1,13 @@
 (() => {
   const root = document.documentElement;
   try { if (localStorage.getItem('spool-theme') === 'dark') root.dataset.theme = 'dark'; } catch {}
+  // The installed app opens on its logo, once per launch. Set here so the page never shows first.
+  try {
+    if (matchMedia('(display-mode: standalone)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches &&
+        localStorage.getItem('spool-motion') !== 'off' && !sessionStorage.getItem('spool-seen')) {
+      sessionStorage.setItem('spool-seen','1'); root.dataset.opening = '';
+    }
+  } catch {}
   document.addEventListener('DOMContentLoaded', () => {
     const button = document.getElementById('theme');
     function label() {

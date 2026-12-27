@@ -43,14 +43,14 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 @app.middleware("http")
 async def headers(request: Request, call_next):
     response = await call_next(request)
-    recorder = request.url.path == "/try" and visitor.enabled()
+    recorder = request.url.path == "/record/" or (request.url.path == "/try" and visitor.enabled())
     response.headers.update({
         "Cache-Control": "no-store",
         "Referrer-Policy": "no-referrer",
         "Permissions-Policy": "microphone=(self)" if recorder else "microphone=()",
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; base-uri 'none'"
-                                   + ("; media-src 'self' blob:" if recorder or request.url.path == "/" else ""),
+                                   + ("; media-src 'self' blob:" if recorder or request.url.path == "/listen" else ""),
     })
     return response
 
@@ -68,6 +68,11 @@ async def icon():
 
 
 @app.get("/")
+def home():
+    return FileResponse(PUBLIC / "landing.html")
+
+
+@app.get("/listen")
 async def index(request: Request):
     link = ""
     if (os.getenv("SPOOL_LOCAL_PREVIEW") == "1" and request.client
@@ -77,7 +82,23 @@ async def index(request: Request):
         with s.db() as con:
             if visitor.available(con, "clips"):
                 link = '<a href="/try">Try Spool</a>'
-    return HTMLResponse((PUBLIC / "index.html").read_text().replace("<!-- recorder -->", link))
+    return HTMLResponse((PUBLIC / "index.html").read_text().replace(
+        "<!-- recorder -->", '<a href="/record/">Record</a>' + link))
+
+
+@app.get("/record/")
+def pocket_recorder():
+    return HTMLResponse((PUBLIC / "record.html").read_text())
+
+
+@app.get("/record/{asset}")
+def recorder_asset(asset: str):
+    if asset == "capture.js":
+        return FileResponse(STUDIO / asset)
+    if asset not in {"device.js", "captions.js", "words.js", "record.js", "story.js", "record.css", "app.webmanifest", "worker.js",
+                     "icon-192.png", "icon-512.png", "shore.webp", "moonbay.webp"}:
+        raise HTTPException(404)
+    return FileResponse(PUBLIC / asset, media_type="application/manifest+json" if asset == "app.webmanifest" else None)
 
 
 @app.get("/try")
@@ -100,6 +121,25 @@ async def recorder(request: Request):
     return FileResponse(STUDIO / request.url.path.rsplit("/", 1)[-1])
 
 
+@app.get("/coast.js")
+@app.get("/thread.js")
+@app.get("/stage.css")
+@app.get("/poltawski.woff2")
+@app.get("/daylight-map.png")
+@app.get("/sunlight-map.png")
+@app.get("/shore-map.png")
+@app.get("/note-1.mp3")
+@app.get("/note-2.mp3")
+@app.get("/note-3.mp3")
+@app.get("/cloud.webp")
+@app.get("/landing.js")
+@app.get("/landing.css")
+@app.get("/daylight.webp")
+@app.get("/evening.webp")
+@app.get("/sunlight.webp")
+@app.get("/twilight.webp")
+@app.get("/balloon.webp")
+@app.get("/example.mp3")
 @app.get("/player.js")
 @app.get("/player.css")
 @app.get("/surface.css")
@@ -166,7 +206,7 @@ def feed():
     rss = ET.Element("rss", version="2.0")
     channel = ET.SubElement(rss, "channel")
     ET.SubElement(channel, "title").text = "Spool"
-    ET.SubElement(channel, "link").text = ORIGIN + "/"
+    ET.SubElement(channel, "link").text = ORIGIN + "/listen"
     ET.SubElement(channel, "description").text = "An audio journal from Lagos."
     with s.db() as con:
         for row in _episodes(con):

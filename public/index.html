@@ -7,104 +7,101 @@
 <title>Spool, an audio journal</title>
 <link rel="alternate" type="application/rss+xml" title="Spool" href="/feed.xml">
 <link rel="preload" as="font" type="font/woff2" href="/onest.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="/poltawski.woff2" crossorigin>
 <script src="/surface.js"></script>
 <link rel="stylesheet" href="/surface.css">
+<link rel="stylesheet" href="/stage.css">
 <link rel="stylesheet" href="/player.css">
-<script src="/reels.js" defer></script>
+<script src="/coast.js" defer></script>
+<script src="/thread.js" defer></script>
 <script src="/player.js" defer></script>
 </head>
 <body>
-<header class="mast">
-  <a class="logo" href="/"><img src="/spool.svg" alt="" width="39" height="39">Spool</a>
-  <nav aria-label="Spool">
-    <!-- recorder -->
-    <a href="/" aria-current="page">Listen</a>
-  </nav>
-  <div class="tools">
-    <a href="/feed.xml" type="application/rss+xml" aria-label="RSS feed" title="RSS feed">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="19" r="1.25" fill="currentColor"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/></svg><span>RSS feed</span>
-    </a>
-    <details>
-      <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v1.5"/></svg>Privacy</summary>
-      <div class="privacy-copy">
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 256 256"><path d="M240,128a15.74,15.74,0,0,1-7.6,13.51L88.32,229.65a16,16,0,0,1-16.2.3A15.86,15.86,0,0,1,64,216.13V39.87a15.86,15.86,0,0,1,8.12-13.82,16,16,0,0,1,16.2.3L232.4,114.49A15.74,15.74,0,0,1,240,128Z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 256 256"><path d="M216,48V208a16,16,0,0,1-16,16H160a16,16,0,0,1-16-16V48a16,16,0,0,1,16-16h40A16,16,0,0,1,216,48ZM96,32H56A16,16,0,0,0,40,48V208a16,16,0,0,0,16,16H96a16,16,0,0,0,16-16V48A16,16,0,0,0,96,32Z"/></symbol>
+  <symbol id="i-again" viewBox="0 0 256 256"><path d="M244,56v48a12,12,0,0,1-12,12H184a12,12,0,1,1,0-24H201.1l-19-17.38c-.13-.12-.26-.24-.38-.37A76,76,0,1,0,127,204h1a75.53,75.53,0,0,0,52.15-20.72,12,12,0,0,1,16.49,17.45A99.45,99.45,0,0,1,128,228h-1.37A100,100,0,1,1,198.51,57.06L220,76.72V56a12,12,0,0,1,24,0Z"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 256 256"><path d="M80,128V64a48,48,0,0,1,96,0v64a48,48,0,0,1-96,0Zm128,0a8,8,0,0,0-16,0,64,64,0,0,1-128,0,8,8,0,0,0-16,0,80.11,80.11,0,0,0,72,79.6V240a8,8,0,0,0,16,0V207.6A80.11,80.11,0,0,0,208,128Z"/></symbol>
+</svg>
+<section id="capture" aria-label="Player">
+  <div class="scenery" aria-hidden="true"></div>
+  <canvas class="rope" aria-hidden="true"></canvas>
+  <header class="mast">
+    <a class="logo" href="/" aria-label="Spool home"><img src="/spool.svg" alt="" width="39" height="39">Spool</a>
+    <nav aria-label="Spool">
+      <!-- recorder -->
+      <a href="/listen" aria-current="page">Listen</a>
+    </nav>
+    <div class="tools">
+      <a href="/feed.xml" type="application/rss+xml" aria-label="RSS feed" title="RSS feed"><svg class="icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M109.74,146.26A75.53,75.53,0,0,1,132,200a12,12,0,0,1-24,0,52,52,0,0,0-52-52,12,12,0,0,1,0-24A75.51,75.51,0,0,1,109.74,146.26ZM56,76a12,12,0,0,0,0,24A100,100,0,0,1,156,200a12,12,0,0,0,24,0A124,124,0,0,0,56,76Zm121.62,2.38A170.85,170.85,0,0,0,56,28a12,12,0,0,0,0,24A147,147,0,0,1,160.65,95.35,147,147,0,0,1,204,200a12,12,0,0,0,24,0A170.85,170.85,0,0,0,177.62,78.38ZM60,180a16,16,0,1,0,16,16A16,16,0,0,0,60,180Z"/></svg></a>
+      <details>
+        <summary aria-label="Listening privacy" title="Listening privacy"><svg class="icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M208,76H180V56A52,52,0,0,0,76,56V76H48A20,20,0,0,0,28,96V208a20,20,0,0,0,20,20H208a20,20,0,0,0,20-20V96A20,20,0,0,0,208,76ZM100,56a28,28,0,0,1,56,0V76H100ZM204,204H52V100H204Zm-60-52a16,16,0,1,1-16-16A16,16,0,0,1,144,152Z"/></svg></summary>
+        <div class="privacy-copy">
         <h2>Listening privacy</h2>
-        <p>Listening never turns on your microphone or sends anything to Claude. Private previews stay out of the player and feed. The separate recorder asks before using your microphone. Cloud editing requires a separate choice about sending text to Anthropic, which normally retains inputs and replies for up to 30 days. Exceptions apply for safety and legal reasons.</p>
+        <p>Listening never turns on your microphone or sends anything to Claude. Private previews stay out of the player and feed. The journal is separate. It asks before using your microphone, and again before sending sound away for live captions or a story.</p>
         <p>Ask the Tape searches only recordings the owner has approved for questions. Playing an episode does not start a search. The masking demo processes a short published clip without sending it to transcription or AI services.</p>
       </div>
-    </details>
-    <button type="button" id="theme" aria-label="Switch to dark mode">
-        <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20.9 14A9.2 9.2 0 0 1 10 3.1 9.1 9.1 0 1 0 20.9 14Z"/></svg>
-        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
-      </button>
-  </div>
-</header>
-<main>
-  <section class="work" aria-label="Player">
-    <div class="player">
-      <div id="status" role="status">
-        <h1 class="lead">Audio journal.</h1>
-        <p id="statusText" class="intro">Loading the journal.</p>
-        <button type="button" id="refresh" class="primary" hidden>Check again</button>
-      </div>
-      <div id="now" hidden>
-        <h1 class="lead" id="title"></h1>
-        <p id="meta" class="meta"></p>
-        <div id="notice" class="notice" role="alert" hidden>
-          <p id="noticeText"></p>
-          <button type="button" id="noticeBtn" hidden></button>
-        </div>
-        <div class="transport">
-          <div id="versions" hidden></div>
-          <div class="seek">
-            <span id="tNow">0:00</span>
-            <div class="track">
-              <svg id="bars" viewBox="0 0 640 44" preserveAspectRatio="none" aria-hidden="true"></svg>
-              <input type="range" id="seek" min="0" max="0" step="0.01" value="0" aria-label="Position">
-            </div>
-            <span id="tLeft"></span>
-          </div>
-          <p id="measure" class="msg" hidden></p>
-          <div class="keys">
-            <button type="button" id="back" aria-label="Back 15 seconds">&minus;15s</button>
-            <button type="button" id="play" class="primary" data-state="paused">
-              <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false">
-                <path class="g-play" d="M2 1l9 5-9 5z"/>
-                <path class="g-pause" d="M2 1h3v10H2zM7 1h3v10H7z"/>
-              </svg>
-              <span id="playWord">Play</span>
-            </button>
-            <button type="button" id="fwd" aria-label="Forward 30 seconds">+30s</button>
-            <select id="speed" aria-label="Playback speed">
-              <option value="0.8">0.8&times;</option>
-              <option value="1" selected>1&times;</option>
-              <option value="1.2">1.2&times;</option>
-              <option value="1.5">1.5&times;</option>
-              <option value="2">2&times;</option>
-            </select>
-          </div>
-        </div>
-        <audio id="audio" preload="metadata"></audio>
-      </div>
+      </details>
+      <button type="button" id="motion"><svg class="icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M24,104a12,12,0,0,1,0-24h96a12,12,0,0,0,0-24,15.07,15.07,0,0,0-10.26,4.45,12,12,0,0,1-17-16.9A39.34,39.34,0,0,1,120,32a36,36,0,0,1,0,72ZM208,68a39.34,39.34,0,0,0-27.3,11.55,12,12,0,0,0,17,16.9A15.07,15.07,0,0,1,208,92a12,12,0,0,1,0,24H32a12,12,0,0,0,0,24H208a36,36,0,0,0,0-72Zm-56,84H40a12,12,0,0,0,0,24H152a12,12,0,0,1,0,24,15.11,15.11,0,0,1-10.27-4.45,12,12,0,1,0-17,16.9A39.34,39.34,0,0,0,152,224a36,36,0,0,0,0-72Z"/></svg></button>
+      <button type="button" id="theme" aria-label="Switch to dark mode"><svg class="icon moon" viewBox="0 0 256 256" aria-hidden="true"><path d="M236.37,139.4a12,12,0,0,0-12-3A84.07,84.07,0,0,1,119.6,31.59a12,12,0,0,0-15-15A108.86,108.86,0,0,0,49.69,55.07,108,108,0,0,0,136,228a107.09,107.09,0,0,0,64.93-21.69,108.86,108.86,0,0,0,38.44-54.94A12,12,0,0,0,236.37,139.4Zm-49.88,47.74A84,84,0,0,1,68.86,69.51,84.93,84.93,0,0,1,92.27,48.29Q92,52.13,92,56A108.12,108.12,0,0,0,200,164q3.87,0,7.71-.27A84.79,84.79,0,0,1,186.49,187.14Z"/></svg><svg class="icon sun" viewBox="0 0 256 256" aria-hidden="true"><path d="M116,36V20a12,12,0,0,1,24,0V36a12,12,0,0,1-24,0Zm80,92a68,68,0,1,1-68-68A68.07,68.07,0,0,1,196,128Zm-24,0a44,44,0,1,0-44,44A44.05,44.05,0,0,0,172,128ZM51.51,68.49a12,12,0,1,0,17-17l-12-12a12,12,0,0,0-17,17Zm0,119-12,12a12,12,0,0,0,17,17l12-12a12,12,0,1,0-17-17ZM196,72a12,12,0,0,0,8.49-3.51l12-12a12,12,0,0,0-17-17l-12,12A12,12,0,0,0,196,72Zm8.49,115.51a12,12,0,0,0-17,17l12,12a12,12,0,0,0,17-17ZM48,128a12,12,0,0,0-12-12H20a12,12,0,0,0,0,24H36A12,12,0,0,0,48,128Zm80,80a12,12,0,0,0-12,12v16a12,12,0,0,0,24,0V220A12,12,0,0,0,128,208Zm108-92H220a12,12,0,0,0,0,24h16a12,12,0,0,0,0-24Z"/></svg></button>
     </div>
-    <figure class="art">
-      <div class="recorder" tabindex="0" role="slider" aria-label="Tape position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
-      <figcaption><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5l2 2m0-5v5h-5m5 3a8 8 0 0 1-14 5l-2-2m0 5v-5h5"/></svg><span>Drag to wind the tape</span></figcaption>
-    </figure>
+  </header>
+  <div id="status">
+    <h1 id="statusText" role="status">Loading the journal.</h1>
+    <button type="button" id="refresh" class="wound" hidden><svg class="icon" aria-hidden="true"><use href="#i-again"/></svg><span id="refreshWord">Check again</span></button>
+    <a id="recordInstead" class="button" href="/record/"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg>Record a note</a>
+  </div>
+  <div class="transport" id="controls" hidden>
+    <p id="heading"></p>
+    <div class="keys">
+      <button type="button" id="back" aria-label="Back 15 seconds">&minus;15s</button>
+      <output id="tNow" class="clock" aria-live="off">0:00</output>
+      <button type="button" id="fwd" aria-label="Forward 30 seconds">+30s</button>
+    </div>
+    <button type="button" id="play" class="wound" data-state="paused">
+      <svg class="icon g-play" aria-hidden="true"><use href="#i-play"/></svg><svg class="icon g-pause" aria-hidden="true"><use href="#i-pause"/></svg>
+      <span id="playWord" class="sr-only">Play</span>
+    </button>
+  </div>
+</section>
+<main id="library">
+  <section id="now" hidden aria-labelledby="title">
+    <h1 id="title"></h1>
+    <p id="meta"></p>
+    <div id="notice" role="alert" hidden>
+      <p id="noticeText"></p>
+      <button type="button" id="noticeBtn" hidden></button>
+    </div>
+    <div id="versions" role="group" aria-label="Version" hidden></div>
+    <div class="track">
+      <canvas id="bars" aria-hidden="true"></canvas>
+      <input type="range" id="seek" min="0" max="0" step="0.01" value="0" aria-label="Position">
+    </div>
+    <div class="under">
+      <select id="speed" aria-label="Playback speed">
+        <option value="0.8">0.8&times;</option>
+        <option value="1" selected>1&times;</option>
+        <option value="1.2">1.2&times;</option>
+        <option value="1.5">1.5&times;</option>
+        <option value="2">2&times;</option>
+      </select>
+      <span id="measure" hidden></span><span id="tLeft"></span>
+    </div>
+    <audio id="audio" preload="metadata"></audio>
   </section>
-  <div class="sheet">
-    <section id="transcriptSec" hidden>
+  <section id="transcriptSec" hidden>
       <h2>Transcript</h2>
       <div id="transcript"></div>
     </section>
-    <section id="episodesSec" hidden>
+  <section id="episodesSec" hidden>
       <h2>Episodes</h2>
       <ol id="episodes"></ol>
     </section>
-    <section id="savedSec" hidden>
+  <section id="savedSec" hidden>
       <h2>Saved edits</h2>
       <ul id="saved"></ul>
     </section>
-    <section id="askSec" hidden>
+  <section id="askSec" hidden>
       <h2>Ask the tape</h2>
       <form id="askForm" autocomplete="off">
         <label for="question">Find a passage in the approved recordings</label>
@@ -122,14 +119,14 @@
       </form>
       <p id="askStatus" role="status"></p>
     </section>
-    <section id="drillSec" hidden>
+  <section id="drillSec" hidden>
       <h2>Hear a word disappear</h2>
       <p id="drillIntro">Run a published recording through the isolated cutter. A tone replaces one timed word.</p>
       <button id="drill" type="button">Run masking demo</button>
       <p id="drillStatus" role="status"></p>
       <audio id="masked" controls hidden></audio>
     </section>
-  </div>
+  <footer><a href="/record/"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg>Record a note</a></footer>
 </main>
 </body>
 </html>

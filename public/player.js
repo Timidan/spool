@@ -3,6 +3,7 @@
   const $ = id => document.getElementById(id);
   const audio = $('audio'), seek = $('seek');
 
+  const {wave, winding, fresh, sample} = window.spoolThread;
   let episodes = [], src = null, cuts = [], lineEls = [];
   let queue = null, active = -1, timer = 0, lastT = 0, answerExpiry;
 
@@ -51,23 +52,24 @@
     tick();
   }
 
+  // The published edit, drawn as one thread. Passages from an earlier day keep their own colour.
+  const SHADES = {light:{now:'#e2432a',earlier:'#4475ed'}, dark:{now:'#ff7a5c',earlier:'#8fb1ff'}};
+  function levelAt(t) {
+    const cut = cuts.find(c => t >= c.start_s && t < c.end_s);
+    return cut?.waveform?.length ? sample(cut.waveform, (t - cut.start_s) / (cut.end_s - cut.start_s)) / 100 : 0;
+  }
   function drawTape() {
-    const svg = $('bars');
-    svg.replaceChildren();
-    const duration = Number(src.duration_s);
-    if (!duration) return;
-    for (const cut of cuts) {
-      if (!cut.waveform?.length) continue;
-      const path = document.createElementNS(svg.namespaceURI, 'path');
-      const width = 640 * (cut.end_s - cut.start_s) / duration / cut.waveform.length;
-      path.setAttribute('stroke', cut.role === 'flashback' ? 'var(--blue)' : 'var(--muted)');
-      path.setAttribute('stroke-width', Math.min(width * .68, 7));
-      path.setAttribute('d', cut.waveform.map((peak, i) => {
-        const x = 640 * cut.start_s / duration + (i + .5) * width;
-        const height = Math.max(1, peak * .18);
-        return 'M' + x + ' ' + (22 - height) + 'v' + 2 * height;
-      }).join(' '));
-      svg.append(path);
+    const canvas = $('bars'), w = canvas.clientWidth, h = canvas.clientHeight, d = dur();
+    if (!w || !d) return;
+    const pen = fresh(canvas), at = (audio.currentTime || 0) / d;
+    const shade = SHADES[document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'];
+    const look = {y: h / 2, h: h - 10, line: w < 500 ? 3 : 3.8, pitch: w < 500 ? 5.4 : 7};
+    const drawn = cuts.filter(c => c.waveform?.length);
+    if (!drawn.length) return wave(pen, [0, 0], {...look, x: 3, w: w - 6, color: shade.now, alpha: s => s > at ? .34 : 1});
+    for (const cut of drawn) {
+      const a = cut.start_s / d, b = Math.min(1, cut.end_s / d);
+      wave(pen, cut.waveform.map(peak => peak / 100), {...look, x: 3 + (w - 6) * a, w: (w - 6) * (b - a),
+        color: cut.role === 'flashback' ? shade.earlier : shade.now, alpha: s => a + s * (b - a) > at ? .34 : 1});
     }
   }
 
@@ -94,12 +96,12 @@
     seek.setAttribute('aria-valuetext', d ? `${fmtT(t)} of ${fmtT(d)}` : fmtT(t));
     $('tNow').textContent = fmtT(t);
     $('tLeft').textContent = d ? '\u2212' + fmtT(d - t) : '';
-    seek.style.setProperty('--played', (d ? t / d * 100 : 0) + '%');
+    drawTape();
 
     const i = cuts.findIndex(c => t >= c.start_s && t < c.end_s);
     if (!$('measure').hidden) describe(cuts[i], t);
     if (i !== active) {
-      audio.dataset.passage = fmtD(cuts[i]?.date, SHORT).toUpperCase();
+      $('heading').textContent = fmtD(cuts[i]?.date, DAY) || src?.title || '';
       if (lineEls[active]) lineEls[active].removeAttribute('aria-current');
       if (lineEls[i]) lineEls[i].setAttribute('aria-current', 'true');
       active = i;
@@ -120,8 +122,7 @@
     if (src?.answer) $('askStatus').textContent = '';
     if (src?.delete_url) fetch(src.delete_url, {method:'DELETE'}).catch(() => {});
     src = s;
-    delete audio.dataset.passage;
-    queue = null; active = -1; lastT = 0;
+    queue = null; active = undefined; lastT = 0;
     cuts = (Array.isArray(s.cut_map) ? s.cut_map : [])
       .filter(c => c && Number.isFinite(c.start_s) && c.end_s > c.start_s);
     audio.pause();
@@ -130,10 +131,9 @@
     audio.defaultPlaybackRate = audio.playbackRate = Number($('speed').value);
 
     document.body.classList.add('has-deck');
-    $('now').hidden = false;
+    $('now').hidden = $('controls').hidden = false;
     $('title').textContent = s.title;
     $('meta').textContent = s.meta;
-    drawTape();
     $('measure').hidden = !cuts.some(c => c.acoustics || c.redacted?.length);
     $('clearAsk').hidden = !s.answer;
     const versions = $('versions');
@@ -154,7 +154,7 @@
       versions.append(b);
     }
     versions.hidden = versions.childElementCount < 2;
-    $('status').hidden = true;
+    setStatus('');
     setNotice(s.audio_url ? '' : 'This episode has no audio.');
     for (const id of ['seek', 'back', 'play', 'fwd', 'speed']) $(id).disabled = !s.audio_url;
 
@@ -253,8 +253,9 @@
   function setStatus(text, btnLabel) {
     $('status').hidden = !text;
     $('statusText').textContent = text || '';
-    $('refresh').hidden = !btnLabel;
-    if (btnLabel) $('refresh').textContent = btnLabel;
+    $('refresh').hidden = $('recordInstead').hidden = !btnLabel;
+    if (btnLabel) $('refreshWord').textContent = btnLabel;
+    cord.settle();
   }
 
   async function load() {
@@ -431,10 +432,10 @@
       audio.removeAttribute('src');
       audio.load();
       if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
-      for (const id of ['title', 'meta', 'measure', 'bars']) $(id).replaceChildren();
+      for (const id of ['title', 'meta', 'measure', 'heading']) $(id).replaceChildren();
       $('transcript').replaceChildren();
       cuts = lineEls = [];
-      $('now').hidden = $('transcriptSec').hidden = $('clearAsk').hidden = true;
+      $('now').hidden = $('controls').hidden = $('transcriptSec').hidden = $('clearAsk').hidden = true;
       document.body.classList.remove('has-deck');
       setStatus('No published recordings yet.', 'Check again');
     }
@@ -479,7 +480,6 @@
 
   // ---------- wiring ----------
   $('play').onclick = () => { if (audio.paused) play(); else audio.pause(); };
-  audio.addEventListener('wind', () => { queue = null; tick(); });
   $('back').onclick = () => seekTo(audio.currentTime - 15);
   $('fwd').onclick = () => seekTo(audio.currentTime + 30);
   seek.oninput = () => seekTo(Number(seek.value));
@@ -531,6 +531,19 @@
       navigator.mediaSession.setActionHandler('seekforward', () => seekTo(audio.currentTime + 30));
     } catch { /* handler not supported */ }
   }
+
+  // The episode's own loudness runs along the thread, and the spool fills as it plays.
+  const cord = winding($('capture'), () => $('controls').hidden ? $('refresh') : $('play'), {
+    live: () => !audio.paused && !audio.ended, turns: () => src && dur() ? audio.currentTime / dur() : 0,
+    angle: () => $('controls').hidden ? -1.15 : .5});
+  window.spoolCoast.toggle($('motion'));
+  const drawCord = cord.scene.onframe;
+  cord.scene.onframe = t => {
+    if (!audio.paused) cord.push(Math.sqrt(levelAt(audio.currentTime)) * 1.05);
+    drawCord(t);
+  };
+  addEventListener('resize', drawTape);
+  new MutationObserver(drawTape).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
 
   load().then(loadTools).catch(() => {});
   loadSamples();
