@@ -14,30 +14,38 @@ import redaction
 class EditorTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.enterContext(patch.dict(os.environ, SPOOL_EDITOR_ENABLED="1", SPOOL_EDITOR_VERIFIED="1",
-                                     SPOOL_LOCAL_PREVIEW="0", SPOOL_CLAUDE_CONNECTION_ID="linked"))
+                                     SPOOL_LOCAL_PREVIEW="0", SPOOL_CLAUDE_CONNECTION_ID="pinned"))
         self.items = [{"id": "a", "text": "The old idea."}, {"id": "b", "text": "The correction."}]
 
-    async def test_linked_claude_selection(self):
-        base = providers.GATEWAY + "/claude/linked"
+    async def test_anthropic_selection(self):
+        base = providers.GATEWAY + "/anthropic/pinned"
 
         def respond(request):
             if str(request.url) == providers.GATEWAY + "/list":
                 return httpx.Response(200, json={"connections": [
-                    {"gateway_base_url": base, "connection_type": "oauth"}]})
+                    {"gateway_base_url": base, "connection_type": "api_key"}]})
             self.assertEqual((request.method, str(request.url)), ("POST", base + "/v1/messages"))
             self.assertNotIn("x-api-key", request.headers)
             self.assertNotIn("authorization", request.headers)
             body = json.loads(request.content)
-            self.assertEqual(body["model"], "claude-opus-4-6")
+            self.assertEqual(body["model"], "claude-sonnet-5-6")
             self.assertEqual(json.loads(body["messages"][0]["content"]), self.items)
             return httpx.Response(200, json={
                 "type": "message", "role": "assistant", "model": body["model"], "stop_reason": "end_turn",
-                "content": [{"type": "text", "text": '{"ids":["b"]}'}],
+                "content": [{"type": "thinking"}, {"type": "text", "text": '{"ids":["b"]}'}],
             })
 
         client = partial(httpx.AsyncClient, transport=httpx.MockTransport(respond))
         with patch("providers.httpx.AsyncClient", client):
             self.assertEqual(await editor.select(self.items, "test", consent=editor.NOTICE), ["b"])
+
+    async def test_no_fallback_to_linked_billing_or_another_key(self):
+        gateway = providers.GATEWAY
+        with patch("providers._request", return_value={"connections": [
+            {"gateway_base_url": gateway + "/claude/pinned", "connection_type": "oauth"},
+            {"gateway_base_url": gateway + "/anthropic/other", "connection_type": "api_key"},
+        ]}), self.assertRaises(providers.ProviderError):
+            await providers._gateway("claude")
 
     async def test_refuse_before_discovery(self):
         with patch("providers._request") as request:

@@ -80,7 +80,9 @@ async def _gateways():
         pin = os.getenv(f"SPOOL_{provider.upper()}_CONNECTION_ID")
         if not pin:
             continue
-        prefix = f"{GATEWAY}/{provider}/"
+        # Fly exposes Claude API keys under anthropic and linked billing under claude.
+        route = "anthropic" if provider == "claude" else provider
+        prefix = f"{GATEWAY}/{route}/"
         choices = set()
         for item in connections:
             _check(isinstance(item, dict))
@@ -88,9 +90,7 @@ async def _gateways():
             if not isinstance(url, str) or not url.startswith(prefix):
                 continue
             ident = url[len(prefix):].removesuffix("/")
-            # Without a reported billing type, require the verified linked connection ID.
-            if (provider == "claude" and item.get("connection_type") != "oauth"
-                    and "connection_type" in item):
+            if provider == "claude" and item.get("connection_type") != "api_key":
                 continue
             if re.fullmatch(r"[a-zA-Z0-9_-]+", ident) and ident == pin:
                 choices.add(prefix + ident)

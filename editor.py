@@ -1,4 +1,4 @@
-"""Select whole passages through the desk's Claude linked-billing connector."""
+"""Select whole passages through the desk's pinned Anthropic connector."""
 
 import json
 import math
@@ -8,7 +8,7 @@ import re
 import budget
 import providers
 
-MODEL = "claude-opus-4-6"
+MODEL = "claude-sonnet-5-6"
 NOTICE = "claude-30d-v2"
 FORMAT = {
     "type": "json_schema",
@@ -158,7 +158,10 @@ async def select(candidates: list[dict], kind: str, *, consent=None, question=No
         if (reply["model"] != MODEL or reply["type"] != "message" or reply["role"] != "assistant"
                 or reply["stop_reason"] != "end_turn" or not isinstance(reply["content"], list)):
             raise EditorError()
-        block, = reply["content"]
+        # Sonnet can prepend thinking blocks. Only the final JSON selection is used.
+        *prefix, block = reply["content"]
+        if any(part["type"] not in ("thinking", "redacted_thinking") for part in prefix):
+            raise EditorError()
         if block["type"] != "text" or not isinstance(block["text"], str):
             raise EditorError()
         choice = parse_json(block["text"])
