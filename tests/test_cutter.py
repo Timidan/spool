@@ -72,3 +72,21 @@ class CutterTest(unittest.IsolatedAsyncioTestCase):
             await cut_client.normalize(tone(), visitor=True)
         self.assertEqual(error.exception.status_code, 503)
         ffmpeg.assert_not_awaited()
+
+    async def test_private_word_cut_stays_inside_touching_speech(self):
+        span = dict(source=0, date="2026-12-27", start_s=.30001, prev_end_s=.30001,
+                    end_s=.62002, next_start_s=.7)
+        with patch("cutter._isolation", return_value=(0, True)):
+            with self.assertRaises(cut_client.CutError):
+                await cut_client.cut([tone()], [span])
+            span["allow_word_edges"] = True
+            _, result = await cut_client.cut([tone()], [span])
+        part, = result["cut_map"]
+        self.assertEqual(part["boundary"], "word")
+        self.assertEqual(part["source_start_s"], math.ceil(.30001 * cutter.RATE) / cutter.RATE)
+        self.assertEqual(part["source_end_s"], math.floor(.62002 * cutter.RATE) / cutter.RATE)
+
+    def test_word_cut_rejects_subsample_overlap(self):
+        span = dict(start_s=.30001, prev_end_s=.30002, end_s=.7, next_start_s=None, allow_word_edges=True)
+        with self.assertRaisesRegex(ValueError, "Overlapping speech"):
+            cutter._extract(array("h", [1]) * cutter.RATE, [], 0, span)

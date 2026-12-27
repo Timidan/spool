@@ -7,12 +7,17 @@ from python_multipart import MultipartParser
 from python_multipart.multipart import parse_options_header
 
 CUTTER = "http://cut--spool-cutter.sprite.internal"
+RATE = 32_000
 MAX_REQUEST = 64 * 1024 * 1024
 MAX_REPLY = 11 * 1024 * 1024
 MAX_SOURCES = 32
 MAX_SPANS = 128
 MAX_ANALYSIS = 512
 CUES = {"none": 0, "chime": .5, "rewind": .22}
+
+
+def word_edges(span):
+    return span.get("allow_word_edges") is True and not span.get("redactions")
 
 
 def transition(span, previous_day):
@@ -127,7 +132,13 @@ def _check(metadata, spans):
         if type(source) is not int or source != span["source"] or part["date"] != span["date"]:
             raise CutError()
         left, right = _number(part["source_start_s"]), _number(part["source_end_s"])
-        if not (0 <= left <= span["start_s"] < span["end_s"] <= right):
+        # At a shared word timestamp the first/last authorized sample may
+        # be fractionally inside the span. Never relax the neighbor limits.
+        exact = part.get("boundary") == "word"
+        if exact and not word_edges(span):
+            raise CutError()
+        inset = 1 / RATE if exact else 0
+        if not (0 <= left < right and left - inset <= span["start_s"] < span["end_s"] <= right + inset):
             raise CutError()
         keep = _number(span.get("keep_pause_s", 0))
         if not 0 <= keep <= 1.5:

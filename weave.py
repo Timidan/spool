@@ -308,9 +308,14 @@ async def render(rows, required, kind, grants, consent, *, lens="story", questio
     ids = await editor.select(items, kind, consent=consent, **options)
     if question and not ids:
         return None
+    return await _assemble(lookup, ids, required, kind, grants, lens=lens, question=question,
+                           recall_ms=round((found-started)*1000), editor_ms=round((time.monotonic()-found)*1000))
+
+
+async def _assemble(lookup, ids, required, kind, grants, *, lens, question, recall_ms, editor_ms):
+    """Validate and render an existing selection without invoking the editor."""
     if not ids or len(ids) > 24 or len(set(ids)) != len(ids) or not set(ids) <= lookup.keys():
         raise s.DeskError("Invalid editorial selection.")
-    decided = time.monotonic()
     selected = [lookup[key] for key in ids]
     if not question and selected[-1]["memo"] not in required:
         raise s.DeskError("The current recording was left out.", 422)
@@ -341,6 +346,8 @@ async def render(rows, required, kind, grants, consent, *, lens="story", questio
         a, b = row["first"], row["last"]
         analysis = json.loads(memos[source]["analysis"] or "{}")
         span = speech_span(words, a, b, analysis.get("ranges", []))
+        if kind == "test" and lens == "story" and not grants and not span["redactions"]:
+            span["allow_word_edges"] = True
         date = day(row["recorded"])
         role = "flashback" if date < latest_date else "current"
         latest_date = max(latest_date, date)
@@ -408,7 +415,7 @@ async def render(rows, required, kind, grants, consent, *, lens="story", questio
                                       "rank": r.get("rank"), "method": r.get("method")} for r in selected]
     metadata["private_cuts"] = trace
     metadata["private_timing"] = {"source": "Deepgram Nova-3", "editor": editor.MODEL,
-        "recall_ms": round((found-started)*1000), "editor_ms": round((decided-found)*1000),
+        "recall_ms": recall_ms, "editor_ms": editor_ms,
         "cutter_ms": output["proof"]["cutter_ms"]}
     metadata["timings_ms"] = {"recall": metadata["private_timing"]["recall_ms"],
                                   "selection": metadata["private_timing"]["editor_ms"],
@@ -556,29 +563,36 @@ async def run(kind, memo_ids=None, sample_memo_id=None, *, origin="manual", peri
                         private_period=str(date), private_usage=usage, private_origin=origin)
             if kind == "sunday" and date == dt.date(2026, 12, 27):
                 meta["title"] = "Weekend 1 · 2026-12-27"
-        if len(audio) > 31_990_000:
-            raise s.DeskError("Draft exceeds the Box gateway limit.", 422)
-        ident, digest = s.uid(), hashlib.sha256(audio).hexdigest()
-        path = s.save(ident + ".mp3", audio)
-        with s.db(write=True) as con:
-            validate_scope(con, scope, schedule, grants)
-            s.sources_active(con, sources)
-            if grants:
-                record = {"target": sample_memo_id, "preview_id": ident, "date": meta["cut_map"][-1]["date"],
-                              "grants": grants, "metadata": meta,
-                              "path": path, "digest": digest, "saved_id": None}
-                if not s.sample_valid(con, record):
-                    raise s.DeskError("Sample permission changed.", 409)
-                key = "sample:" + sample_memo_id
-                if previous := s.get(con, key):
-                    s.retire_preview(con, previous)
-                s.put(con, key, record)
-                return {"status": "preview", "digest": digest}
-            filename = f"spool-{date}-{kind}-{lens}-{ident}.mp3"
-            con.execute("""INSERT INTO episodes(id,job,kind,origin,created,filename,path,digest,
-                        checksum,size,sources,metadata) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
-                        (ident, key, kind, origin, time.time(), filename, path, digest,
-                         hashlib.sha1(audio).hexdigest(), len(audio), json.dumps(sources), json.dumps(meta)))
-            episode = con.execute("SELECT * FROM episodes WHERE id=?", (ident,)).fetchone()
-        await archive.deliver(episode)
-        return {"status": "draft", "id": ident}
+        return await _save_draft(audio, meta, sources, key, grants, sample_memo_id)
+
+
+async def _save_draft(audio, meta, sources, key, grants=None, sample_memo_id=None):
+    """Persist a validated render while the owner edit lock is held."""
+    scope, schedule = meta["private_scope"], meta["private_schedule"]
+    date, kind, lens, origin = meta["private_period"], meta["kind"], meta["lens"], meta["private_origin"]
+    if len(audio) > 31_990_000:
+        raise s.DeskError("Draft exceeds the Box gateway limit.", 422)
+    ident, digest = s.uid(), hashlib.sha256(audio).hexdigest()
+    path = s.save(ident + ".mp3", audio)
+    with s.db(write=True) as con:
+        validate_scope(con, scope, schedule, grants)
+        s.sources_active(con, sources)
+        if grants:
+            record = {"target": sample_memo_id, "preview_id": ident, "date": meta["cut_map"][-1]["date"],
+                          "grants": grants, "metadata": meta,
+                          "path": path, "digest": digest, "saved_id": None}
+            if not s.sample_valid(con, record):
+                raise s.DeskError("Sample permission changed.", 409)
+            key = "sample:" + sample_memo_id
+            if previous := s.get(con, key):
+                s.retire_preview(con, previous)
+            s.put(con, key, record)
+            return {"status": "preview", "digest": digest}
+        filename = f"spool-{date}-{kind}-{lens}-{ident}.mp3"
+        con.execute("""INSERT INTO episodes(id,job,kind,origin,created,filename,path,digest,
+                    checksum,size,sources,metadata) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (ident, key, kind, origin, time.time(), filename, path, digest,
+                     hashlib.sha1(audio).hexdigest(), len(audio), json.dumps(sources), json.dumps(meta)))
+        episode = con.execute("SELECT * FROM episodes WHERE id=?", (ident,)).fetchone()
+    await archive.deliver(episode)
+    return {"status": "draft", "id": ident}

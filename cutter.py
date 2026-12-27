@@ -18,14 +18,15 @@ from cut_client import (
     MAX_REQUEST,
     MAX_SOURCES,
     MAX_SPANS,
+    RATE,
     clipped_redactions,
     parts,
     transition,
+    word_edges,
 )
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 busy = asyncio.Lock()
-RATE = 32_000
 FRAME = RATE // 50
 MAX_SOURCE_S = 180
 MAX_EDIT_S = 600
@@ -233,7 +234,7 @@ def flashback(pcm, *, rate=RATE):
         pcm[i] = max(-32768, min(32767, round(band)))
 
 
-def _edge(levels, quiet, word, neighbor, endpoint, keep=0):
+def _edge(levels, quiet, word, neighbor, endpoint, keep=0, *, allow_word=False):
     """Choose the midpoint of four quiet frames inside the authorized gap."""
     bound = endpoint if neighbor is None else neighbor
     lo, hi = sorted((word, bound))
@@ -250,9 +251,13 @@ def _edge(levels, quiet, word, neighbor, endpoint, keep=0):
             else:
                 candidates.append((sum(window), abs(padding - RATE * 60 // 1000), sample))
     if candidates:
-        return min(candidates)[2], True
+        return min(candidates)[2], "pause"
     if neighbor is None and lo <= endpoint <= hi:
-        return endpoint, False
+        return endpoint, "recording edge"
+    # Four full frames cannot fit in a tight join. For a private draft
+    # stay inside the selected word rather than borrowing adjacent speech.
+    if allow_word and neighbor is not None and abs(neighbor - word) <= 4 * FRAME + 1:
+        return word, "word"
     raise ValueError("No safe pause")
 
 
@@ -263,10 +268,14 @@ def _sample(t, *, up):
 
 
 def _extract(pcm, levels, quiet, span, previous=0):
-    start = _sample(span["start_s"], up=False)
-    end = _sample(span["end_s"], up=True)
+    tight = word_edges(span)
+    start = _sample(span["start_s"], up=tight)
+    end = _sample(span["end_s"], up=not tight)
     prev = None if span["prev_end_s"] is None else _sample(span["prev_end_s"], up=True)
     nxt = None if span["next_start_s"] is None else _sample(span["next_start_s"], up=False)
+    if ((prev is not None and span["prev_end_s"] > span["start_s"])
+            or (nxt is not None and span["next_start_s"] < span["end_s"])):
+        raise ValueError("Overlapping speech")
     if not (previous <= start < end <= len(pcm) and (prev is None or prev <= start)
             and (nxt is None or end <= nxt <= len(pcm))):
         raise ValueError("Out of order")
@@ -275,16 +284,18 @@ def _extract(pcm, levels, quiet, span, previous=0):
         raise ValueError("Invalid pause")
     if previous:
         prev = max(prev or 0, previous)
-    a, fade_in = _edge(levels, quiet, start, prev, 0, round(keep * RATE))
-    b, fade_out = _edge(levels, quiet, end, nxt, len(pcm))
+    a, left = _edge(levels, quiet, start, prev, 0, round(keep * RATE), allow_word=tight)
+    b, right = _edge(levels, quiet, end, nxt, len(pcm), allow_word=tight)
     clip = pcm[a:b]
-    fade = min(RATE * 30 // 1000, len(clip) // 2)
-    for i in range(fade):
-        if fade_in:
-            clip[i] = round(clip[i] * i / fade)
-        if fade_out:
-            clip[-1-i] = round(clip[-1-i] * i / fade)
-    boundary = "pause" if fade_in and fade_out else "recording edge"
+    fades = {"pause": 30, "word": 8, "recording edge": 0}
+    for edge, reverse in ((left, False), (right, True)):
+        fade = min(RATE * fades[edge] // 1000, len(clip) // 2)
+        for i in range(fade):
+            j = -1-i if reverse else i
+            clip[j] = round(clip[j] * i / fade)
+    boundary = "pause" if left == right == "pause" else "recording edge"
+    if "word" in (left, right):
+        boundary = "word"
     return clip, a, b, boundary
 
 
