@@ -5,6 +5,7 @@ import json
 import os
 import tempfile
 import unittest
+from array import array
 from functools import partial
 from pathlib import Path
 from unittest.mock import patch
@@ -17,11 +18,42 @@ import editor
 import listener
 import owner
 import providers
+import rehearsal
 import store
 from tests.test_cutter import tone
 
 
 class Story(unittest.IsolatedAsyncioTestCase):
+    def test_story_detail_keeps_every_requested_recording(self):
+        tracks = [{"date": "2026-12-27", "text": name, "ranges": [],
+                   "units": [{"text": name}, {"text": name + " ending"}]}
+                  for name in ("Train", "Breakfast", "Journey")]
+        def selected(detail):
+            parts, _, _ = rehearsal._arrange(tracks, "story", detail, True)
+            return [u["text"] for _, units in parts for u in units]
+        self.assertEqual(selected("concise"), ["Train", "Breakfast", "Journey ending"])
+        self.assertEqual(len(selected("balanced")), 4)
+        self.assertEqual(len(selected("detailed")), 6)
+
+    def test_local_join_preserves_corrections_and_one_pause(self):
+        rate = rehearsal.RATE
+        pad = array("h", [0]) * (rate // 2)
+        words = [{"word": "Train.", "start": .5, "end": 1.5}]
+        tracks = [rehearsal._track(dt.datetime(2026, 1, 1), pad + array("h", [x]) * rate + pad,
+                                   words, None, "Blue train.") for x in (1600, 5400)]
+        mix, rows, _, _ = rehearsal._mix(tracks, "original")
+        self.assertEqual(rows[0]["text"], "Blue train.")
+        self.assertAlmostEqual(rows[1]["start_s"] + .12 - (rows[0]["end_s"] - .18), .34)
+        self.assertEqual(mix[rate // 2], mix[-rate // 2])
+        self.assertAlmostEqual(rows[1]["end_s"], len(mix) / rate)
+
+    def test_correction_cannot_remove_an_audio_mask(self):
+        words = [{"word": "4219", "start": .1, "end": .4}]
+        track = rehearsal._track(dt.datetime(2026, 1, 1), array("h", [700]) * rehearsal.RATE,
+                                 words, [], "No number.")
+        self.assertEqual(track["units"][0]["text"], "[Masked statement]")
+        self.assertEqual(track["ranges"][0]["end_s"], 1)
+
     async def test_owner_release(self):
         self.enterContext(patch.object(store, "DATA", Path(self.enterContext(tempfile.TemporaryDirectory()))))
         self.enterContext(patch.dict(os.environ, SPOOL_OWNER_APPROVED="1", SPOOL_CLAUDE_CONNECTION_ID="linked",

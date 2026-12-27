@@ -76,7 +76,18 @@
               <option value="chronological">Original order</option>
             </select>
           </label>
-          <button type="button" id="make-test" disabled>Create test draft</button>
+        </div>
+        <fieldset id="storyOptions" hidden>
+          <legend>Story detail</legend>
+          <div class="detail-scale">
+            <label><input type="radio" name="detail" value="concise" checked>Concise</label>
+            <label><input type="radio" name="detail" value="balanced">Balanced</label>
+            <label><input type="radio" name="detail" value="detailed">Detailed</label>
+          </div>
+          <label class="permit" id="coverageRow"><input id="includeAll" type="checkbox"> Include every recording</label>
+        </fieldset>
+        <div class="bar">
+          <button type="button" class="primary" id="make-test" disabled>Create test draft</button>
           <span id="sel-count" class="soft"></span>
         </div>
       </section>

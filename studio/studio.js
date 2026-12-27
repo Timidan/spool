@@ -147,14 +147,21 @@ function confirmCloud(scope, label, submit) {
 }
 
 function requestEdit(body, done) {
-  const scope = body.sample_memo_id
+  let scope = body.sample_memo_id
     ? 'This private preview may include earlier days you allowed in demos.'
     : 'Only selected recordings are used. The latest Lagos day is the story. Earlier days are searched for context.';
-  confirmCloud(scope, 'Send to Claude', consent => act(async () => {
-    await api('/api/run-weave', { ...body, consent });
-    if (body.memo_ids) $('lens').value = body.lens === 'story' ? 'chronological' : 'story';
-  }, done, RUN));
+  if (body.lens === 'story') {
+    const n = body.memo_ids.length;
+    scope = `${detailLabel(body.detail)} story from ${n} selected recording${n === 1 ? '' : 's'}.`;
+    if (n > 1) scope += body.include_all
+      ? ' Each recording must contribute a passage or the edit will stop.'
+      : ' Claude may leave out recordings.';
+  }
+  confirmCloud(scope, 'Send to Claude', consent => act(
+    () => api('/api/run-weave', { ...body, consent }), done, RUN));
 }
+
+const detailLabel = value => ({concise:'Concise', balanced:'Balanced', detailed:'Detailed'})[value];
 
 function permissionButton(m, purpose) {
   const enabled = !m[`${purpose}_ok`];
@@ -315,6 +322,7 @@ function episodeRow(e) {
   const meta = el('p', null, 'soft');
   meta.append(el('span', e.filename || e.kind, 'mono'), ' created ', when(e.created));
   li.append(el('h3', title), el('p', what), meta);
+  if (e.detail) li.append(el('p', `${detailLabel(e.detail)} · ${e.used_count} of ${e.selected_count} recordings`));
   if (e.date_range) li.append(el('p', [].concat(e.date_range).join(' to '), 'mono'));
   const audio = player(e.audio_url, `Audio: ${title}`);
   li.append(audio || el('p', 'No audio.', 'soft'), passages(e, audio));
@@ -339,8 +347,12 @@ function fill(id, items, row, empty) {
 
 function updateBar() {
   const n = selected.size;
-  $('make-test').disabled = busy || !state || !state.editing || n === 0;
-  $('sel-count').textContent = n ? `${n} selected` : 'Select recordings to include.';
+  $('storyOptions').hidden = $('lens').value !== 'story';
+  $('coverageRow').hidden = n < 2;
+  const tooMany = !$('storyOptions').hidden && $('includeAll').checked && n > 24;
+  $('make-test').disabled = busy || !state || !state.editing || n === 0 || tooMany;
+  $('sel-count').textContent = tooMany ? 'Choose up to 24 recordings to include every one.'
+    : n ? `${n} selected` : 'Select recordings to include.';
   // A hidden element still describes, so only point at the notice while it applies.
   $('make-test').setAttribute('aria-describedby', state && !state.editing ? 'sel-count editing-off' : 'sel-count');
 }
@@ -403,8 +415,14 @@ $('saveTerms').onclick = () => {
   const terms = $('watchlist').value.split('\n').map(t => t.trim()).filter(Boolean);
   act(() => api('/api/watchlist', {terms}), 'Private phrases saved.', 'Check the list and try again.');
 };
-$('make-test').addEventListener('click', () => requestEdit(
-  { kind: 'test', memo_ids: [...selected], lens: $('lens').value },
-  'Draft sent to Box. The same recordings are selected for the other edit.'));
+$('lens').onchange = $('includeAll').onchange = updateBar;
+$('make-test').addEventListener('click', () => {
+  const body = { kind: 'test', memo_ids: [...selected], lens: $('lens').value };
+  if (body.lens === 'story') {
+    body.detail = $('storyOptions').querySelector('input[name=detail]:checked').value;
+    body.include_all = selected.size > 1 && $('includeAll').checked;
+  }
+  requestEdit(body, 'Draft sent to Box. Your selection and settings are unchanged.');
+});
 
 act(null, '', LOAD_HINT);

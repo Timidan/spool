@@ -150,6 +150,11 @@ def state():
                                  "cut_map": meta["cut_map"], "origin": row["origin"],
                                  "transcript": meta["transcript"], "date_range": meta["date_range"],
                                  "audio_url": "/api/preview/episode/"+row["id"]})
+            if row["kind"] == "test" and meta.get("lens") == "story" and meta.get("private_scope"):
+                episodes[-1].update(detail=meta.get("private_detail", "concise"),
+                                    include_all=meta.get("private_include_all", False),
+                                    used_count=len(json.loads(row["sources"])),
+                                    selected_count=len(meta["private_scope"]))
         samples = []
         for row in con.execute("SELECT value FROM kv_state WHERE key LIKE 'sample:%'"):
             sample = json.loads(row[0])
@@ -199,6 +204,8 @@ class Edit(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     kind: Literal["test","nightly","sunday"]
     lens: Literal["story", "chronological"] = "story"
+    detail: Literal["concise", "balanced", "detailed"] = "concise"
+    include_all: bool = False
     consent: str | None = None
     memo_ids: list[str] | None = Field(default=None, max_length=32)
     sample_memo_id: str | None = None

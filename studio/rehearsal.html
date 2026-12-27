@@ -84,8 +84,14 @@
     </div>
     <div class="desk">
       <section id="live" hidden>
-        <h2>Live transcript <span>Draft</span></h2>
-        <p id="draft" aria-live="polite"></p>
+        <div class="signal">
+          <canvas id="spectrum" width="768" height="80" aria-label="Microphone frequency history"></canvas>
+          <div><span id="micState" role="status"></span><output id="level" aria-live="off"></output></div>
+        </div>
+        <div id="captions" hidden>
+          <h2><label for="draft">Live transcript</label> <span id="draftStatus" role="status">Edit as you speak</span></h2>
+          <textarea id="draft" class="words" rows="3" maxlength="3000" placeholder="Listening for speech…" spellcheck="false" autocorrect="off" autocomplete="off"></textarea>
+        </div>
       </section>
       <div id="chosen" hidden>
         <p class="soft" id="review"></p>
@@ -97,7 +103,16 @@
               <option value="story">Story</option>
             </select>
           </label>
-          <p id="storyHint" class="soft" hidden>Story puts a related earlier take between two statements from the latest one. Other takes stay out.</p>
+          <fieldset id="storyOptions" hidden>
+            <legend>Story detail</legend>
+            <div class="detail-scale">
+              <label><input type="radio" name="detail" value="concise" checked>Concise</label>
+              <label><input type="radio" name="detail" value="balanced">Balanced</label>
+              <label><input type="radio" name="detail" value="detailed">Detailed</label>
+            </div>
+            <label class="permit" id="coverageRow"><input id="includeAll" type="checkbox"> Include every recording</label>
+          </fieldset>
+          <p id="storyHint" class="soft" hidden>Local edits use transcript matches and cut only at pauses. Short takes may stay whole.</p>
           <label class="permit"><input id="mask" type="checkbox" aria-describedby="maskUnavailable"> Mask detected numbers, addresses and names I specify</label>
           <p class="soft" id="maskUnavailable" hidden>Masking needs captions for every take.</p>
           <div id="terms" hidden>

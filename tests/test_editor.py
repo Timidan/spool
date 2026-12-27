@@ -9,6 +9,8 @@ import httpx
 import editor
 import providers
 import redaction
+import store
+import weave
 
 
 class EditorTests(unittest.IsolatedAsyncioTestCase):
@@ -38,6 +40,18 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
         client = partial(httpx.AsyncClient, transport=httpx.MockTransport(respond))
         with patch("providers.httpx.AsyncClient", client):
             self.assertEqual(await editor.select(self.items, "test", consent=editor.NOTICE), ["b"])
+
+    async def test_missing_required_recording_stops_before_cut(self):
+        rows = [{"memo": m, "text": m} for m in ("Earlier", "Latest")]
+        def omit_earlier(items, kind, **options):
+            self.assertEqual([i["source"] for i in items], ["s0", "s1"])
+            self.assertTrue(options["include_all"])
+            return [items[-1]["id"]]
+        with (patch("weave.check_use"), patch("editor.select", side_effect=omit_earlier) as select,
+              patch("weave._assemble") as cut, self.assertRaisesRegex(store.DeskError, "required recording")):
+            await weave.render(rows, {"Latest"}, "test", None, editor.NOTICE, include_all=True)
+        select.assert_awaited_once()
+        cut.assert_not_awaited()
 
     async def test_no_fallback_to_linked_billing_or_another_key(self):
         gateway = providers.GATEWAY

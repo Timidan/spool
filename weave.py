@@ -268,10 +268,7 @@ async def candidates(rows, required, grants, question=None):
             r["rank"] = matches.index(key) + 1 if key in matches else None
             r["method"] = ("Pinecone + local" if key in local else "Pinecone") if r["rank"] else "Local"
             found[key] = r
-    choices = list(found.values()) + current
-    if len(choices) > 128:
-        raise s.DeskError("Choose a smaller set of recordings.", 422)
-    return choices
+    return list(found.values()) + current
 
 
 def speech_span(words, a, b, ranges):
@@ -293,9 +290,13 @@ def public_cut(item):
     return part
 
 
-async def render(rows, required, kind, grants, consent, *, lens="story", question=None):
+async def render(rows, required, kind, grants, consent, *, lens="story", question=None,
+                 detail="concise", include_all=False):
     started = time.monotonic()
-    choices = await candidates(rows, required, grants, question)
+    # Explicit coverage includes earlier selected recordings even without a recall match.
+    choices = rows if include_all else await candidates(rows, required, grants, question)
+    if len(choices) > 128:
+        raise s.DeskError("Choose a smaller set of recordings.", 422)
     found = time.monotonic()
     if question and not choices:
         return None
@@ -305,7 +306,11 @@ async def render(rows, required, kind, grants, consent, *, lens="story", questio
     items = [{"id": key, "text": r["text"], "source": aliases[r["memo"]],
               "cue": json.loads(r["cue"]) if r.get("cue") else {}} for key, r in lookup.items()]
     options = {"question": question} if question else ({"lens": lens} if lens != "story" else {})
+    if detail != "concise" or include_all:
+        options.update(detail=detail, include_all=include_all)
     ids = await editor.select(items, kind, consent=consent, **options)
+    if include_all and {lookup[key]["memo"] for key in ids} != aliases.keys():
+        raise s.DeskError("Claude left out a required recording. No draft was saved.", 422)
     if question and not ids:
         return None
     return await _assemble(lookup, ids, required, kind, grants, lens=lens, question=question,
@@ -314,7 +319,7 @@ async def render(rows, required, kind, grants, consent, *, lens="story", questio
 
 async def _assemble(lookup, ids, required, kind, grants, *, lens, question, recall_ms, editor_ms):
     """Validate and render an existing selection without invoking the editor."""
-    if not ids or len(ids) > 24 or len(set(ids)) != len(ids) or not set(ids) <= lookup.keys():
+    if not ids or len(ids) > editor.MAX_SELECTION or len(set(ids)) != len(ids) or not set(ids) <= lookup.keys():
         raise s.DeskError("Invalid editorial selection.")
     selected = [lookup[key] for key in ids]
     if not question and selected[-1]["memo"] not in required:
@@ -470,7 +475,8 @@ async def recover(ident):
         return {"status": "reconciled", "id": ident}
 
 
-async def run(kind, memo_ids=None, sample_memo_id=None, *, origin="manual", period=None, consent=None, lens="story"):
+async def run(kind, memo_ids=None, sample_memo_id=None, *, origin="manual", period=None, consent=None, lens="story",
+              detail="concise", include_all=False):
     scheduled = origin == "scheduled"
     if scheduled:
         consent = os.getenv("SPOOL_SCHEDULE_CONSENT")
@@ -480,6 +486,11 @@ async def run(kind, memo_ids=None, sample_memo_id=None, *, origin="manual", peri
         raise s.DeskError("Editing is off. Check the Claude connection and permissions first.")
     if lens != "story" and (lens != "chronological" or kind != "test" or not memo_ids):
         raise s.DeskError("Choose the recordings for this alternate draft.", 400)
+    private_story = kind == "test" and lens == "story" and memo_ids and origin == "manual"
+    if (detail != "concise" or include_all) and not private_story:
+        raise s.DeskError("Story settings apply only to private Story drafts.", 400)
+    if include_all and len(memo_ids) > editor.MAX_SELECTION:
+        raise s.DeskError(f"Select at most {editor.MAX_SELECTION} recordings to include them all.", 422)
     if scheduled and (kind == "test" or os.getenv("SPOOL_SCHEDULE_APPROVED") != "1"):
         raise s.DeskError("Scheduled edits are not enabled.")
     if kind == "test":
@@ -557,8 +568,13 @@ async def run(kind, memo_ids=None, sample_memo_id=None, *, origin="manual", peri
                         raise
                 with s.db() as con:
                     rows = utterances(con, scope)
-            audio, meta, sources = await render(rows, required, "sample" if grants else kind, grants, consent, lens=lens)
+            if include_all and {r["memo"] for r in rows} != set(scope):
+                raise s.DeskError("Each selected recording needs distinct, timed speech. Check for duplicates.", 422)
+            audio, meta, sources = await render(rows, required, "sample" if grants else kind, grants, consent,
+                                                lens=lens, detail=detail, include_all=include_all)
             budget.check()
+            if private_story:
+                meta.update(private_detail=detail, private_include_all=include_all)
             meta.update(editor_consent=consent, private_scope=scope, private_schedule=schedule,
                         private_period=str(date), private_usage=usage, private_origin=origin)
             if kind == "sunday" and date == dt.date(2026, 12, 27):
