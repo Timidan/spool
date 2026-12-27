@@ -89,9 +89,9 @@ async def _read(request):
 async def _select(audio):
     words = []
     start = time.monotonic()
-    for clip, language in audio:
+    for clip, language, duration in audio:
         budget.check()
-        words.append(await providers.transcribe(clip, "audio/mpeg", language))
+        words.append(await providers.transcribe(clip, "audio/mpeg", language, duration_s=duration))
     transcribed = time.monotonic()
     protected = [weave.protected(group) for group in words]
     choices = {}
@@ -118,7 +118,7 @@ async def _select(audio):
         span = weave.speech_span(words[source], a, b, protected[source][0])
         spans.append(dict(span, source=source, date="", keep_pause_s=min(cue["pause_before_s"], 1.5)))
     budget.check()
-    mp3, info = await cut_client.cut([clip for clip, _ in audio], spans)
+    mp3, info = await cut_client.cut([clip for clip, _, _ in audio], spans)
     if len(mp3) > 1_000_000:
         raise HTTPException(422, "The edit is too large.")
     mapping = [dict(weave.public_cut(part), source=part["source"], text=row[3], acoustics=row[4])
@@ -166,8 +166,8 @@ async def _edit(kind, inputs, samples, started):
             with s.db() as con:
                 if capped := _admission(con, kind, samples):
                     return capped
-            normalized, _ = await cut_client.normalize(clip, visitor=True)
-            audio.append((normalized, language))
+            normalized, info = await cut_client.normalize(clip, visitor=True)
+            audio.append((normalized, language, info["duration_s"]))
     elif kind in ("live", "ask"):
         with s.db() as con:
             if kind == "ask":

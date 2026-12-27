@@ -66,8 +66,8 @@ class GatewayTest(unittest.IsolatedAsyncioTestCase):
     async def test_owner_round_trip(self):
         file, = await p.list_files("7")
         audio = await p.download(file)
-        word, = await p.transcribe(audio, "audio/mpeg")
-        self.assertEqual(word["end"], 1)
+        word, = await p.transcribe(audio, "audio/mpeg", duration_s=.96)
+        self.assertEqual(word["end"], .96)
         await p.index_sentences([{"id": "i", "text": word["word"], "version": "v"}])
         self.assertEqual(await p.search("Earlier", ["v"]), ["i"])
         self.assertEqual(await p.upload("7", "a.mp3", audio), self.file)

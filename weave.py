@@ -184,9 +184,7 @@ async def ingest(row, file):
         # Dated WAVs may carry a language choice. Never pass filenames to the speech service.
         tag = re.search(r" \[([a-z]{2})\]$", Path(file["name"]).stem)
         language = tag[1] if tag and tag[1] in providers.SPOKEN else "auto"
-        words = await providers.transcribe(audio, mime, language)
-        if words[-1]["end"] > info["duration_s"]:
-            raise s.DeskError("Speech timing exceeds the recording length.", 422)
+        words = await providers.transcribe(audio, mime, language, duration_s=info["duration_s"])
     if not row["analysis"]:
         check_use([ident])
         if row["words"]:

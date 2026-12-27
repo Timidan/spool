@@ -225,8 +225,9 @@ def _number(value):
     return type(value) is int or (type(value) is float and math.isfinite(value))
 
 
-async def transcribe(audio, content_type, language="auto"):
+async def transcribe(audio, content_type, language="auto", *, duration_s):
     _check(language in SPOKEN, "Unsupported speech language")
+    _check(_number(duration_s) and duration_s > 0, "Invalid decoded duration")
     _check(0 < len(audio) < 32_000_000, "Unsupported audio size")
     content_type = content_type.partition(";")[0].strip().lower()
     _check(re.fullmatch(r"(audio/[a-z0-9.+-]+|video/(mp4|webm))", content_type),
@@ -243,6 +244,8 @@ async def transcribe(audio, content_type, language="auto"):
         _check(_number(duration) and duration > 0 and len(channels) == 1)
         _check(result["metadata"]["channels"] in (1, 2), "Unsupported speech channel count")
         budget.note("deepgram_channel_seconds", math.ceil(duration) * result["metadata"]["channels"])
+        # MP3 padding can make the provider's duration longer than decoded playback.
+        duration = min(duration, duration_s)
         words = []
         timings = channels[0]["alternatives"][0]["words"]
         _check(isinstance(timings, list))
