@@ -39,6 +39,29 @@ window.spoolThread = (() => {
     ctx.stroke();
     ctx.globalAlpha = 1;
   }
+  // A note at rest is its thread wound round a middle, with its own loudness on it; longer notes have more turns.
+  // With `to`, `k` unwinds it from the loose end into a straight length there.
+  const turnsOf = duration => 1.3+Math.min(90,duration)/90*2.7;
+  function wind(ctx, levels, {x,y,r,turns,gap = 9,amp = 5,line = 2.6,pitch = 4.8,color,alpha,k = 0,to}) {
+    const long = Math.PI*2*turns*(r+gap*turns/2), n = Math.max(12,Math.round((to ? long+(to.w-long)*k : long)/pitch));
+    const paint = typeof color === 'function' ? color : () => color, fade = typeof alpha === 'function' ? alpha : () => alpha ?? 1;
+    ctx.lineWidth = line; ctx.lineCap = ctx.lineJoin = 'round';
+    let px, py, mx, my, shade, dim;
+    for (let i = 0; i <= n; i++) {
+      const s = i/n, level = stretch(levels,Math.max(0,s-.5/n),Math.min(1,s+.5/n)), side = i === 0 || i === n ? 0 : i%2 ? 1 : -1;
+      const a = Math.PI*(2*turns*(s-1)-.35), R = r+gap*turns*s+side*level*amp;
+      let X = x+Math.cos(a)*R, Y = y+Math.sin(a)*R;
+      if (to) { const go = ease(k*1.7-(1-s)*.7); X += (to.x+to.w*s-X)*go; Y += (to.y+side*level*to.h/2-Y)*go; }
+      const next = paint(s), soft = fade(s), nx = i ? (px+X)/2 : X, ny = i ? (py+Y)/2 : Y;
+      if (next !== shade || soft !== dim) {
+        if (i) ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(mx ?? X,my ?? Y); ctx.strokeStyle = shade = next; ctx.globalAlpha = dim = soft;
+      }
+      if (i) ctx.quadraticCurveTo(px,py,nx,ny);
+      px = X; py = Y; mx = nx; my = ny;
+    }
+    ctx.lineTo(px,py); ctx.stroke(); ctx.globalAlpha = 1;
+  }
   // A smooth line through the given points (centripetal Catmull-Rom, so tight turns never kink),
   // returned as evenly spaced points with their directions.
   function path(through, spacing = 5) {
@@ -105,7 +128,8 @@ window.spoolThread = (() => {
   };
   // The thread that runs from the scarf to a round button and winds around it. Used by the recorder, where the
   // microphone level travels along it, and by the player, where the episode's own loudness does.
-  function winding(stage, button, {turns, live, angle = () => .5}) {
+  // With `low` the button sits under the scarf, and the thread drops to it through the grass. `extra` draws on the same canvas.
+  function winding(stage, button, {turns, live, angle = () => .5, low = false, extra}) {
     const coast = window.spoolCoast, canvas = stage.querySelector('.rope'), root = document.documentElement;
     const scene = coast.mount(stage.querySelector('.scenery'),{
       choose:(w,h) => w/h <= .72 ? 'tall' : w/h <= 1.05 ? 'square' : 'wide',
@@ -115,29 +139,54 @@ window.spoolThread = (() => {
     // One slot is 64 ms of sound, so a word takes about two seconds from the scarf to the button.
     const STEP = 64, levels = new Float32Array(36), mix = (a,b,t) => a+(b-a)*t;
     const REST = 1.4, FULL = 5;
-    let wound = REST, loud = 0, heard = 0, peak = 0, place, resting, from, moved = -1e9;
+    let wound = REST, loud = 0, heard = 0, peak = 0, place, resting, from, moved = -1e9, seen = 0;
     function measure() {
       // Layout position, so a button that grows under the pointer keeps its thread still.
-      const el = button(), size = el.offsetWidth, W = stage.clientWidth, small = W < 700;
+      const el = button(), size = el.offsetWidth, W = stage.clientWidth, H = stage.clientHeight, small = W < 700;
       if (!size) return place = null;
       let left = 0, top = 0;
       for (let at = el; at && at !== stage; at = at.offsetParent) { left += at.offsetLeft; top += at.offsetTop; }
       const cx = left+size/2, cy = top+size/2;
-      if (place?.cx === cx && place.cy === cy && place.W === W && place.painting === scene.painting) return;
+      if (place?.cx === cx && place.cy === cy && place.W === W && place.H === H && place.painting === scene.painting) return;
       // The button moved, not the window: ease the spool to it on the curve the page moves the button by.
       if (place?.W === W && place.painting === scene.painting && coast.moving()) { from = spot(); moved = performance.now(); }
       const [x,y] = scene.at('tip'), over = y-(scene.at('low')[1]-y)*2.2;   // just above the figure's hair
       stage.style.setProperty('--hair',Math.round(over)+'px');
       resting = null;
-      place = {x, y, over, small, W, cx, cy, painting:scene.painting, r:size/2+(small ? 6 : 9), gap:small ? 5 : 7.5};
+      place = {x, y, over, small, W, H, cx, cy, painting:scene.painting, r:size/2+(small ? 6 : 9), gap:small ? 5 : 7.5};
     }
     const eased = () => ease((performance.now()-moved)/420);
     function spot() {
       const k = eased();
       return k < 1 ? {...place, cx:mix(from.cx,place.cx,k), cy:mix(from.cy,place.cy,k), r:mix(from.r,place.r,k)} : place;
     }
+    // Turns are laid from the inside out, so the whole spool turns as thread comes on.
+    const lay = ({cx,cy,r,gap},from) => {
+      const count = Math.ceil(wound*14);
+      return Array.from({length:count+1},(_,i) => {
+        const left = wound*(1-i/count), a = from-(wound-left)*Math.PI*2, R = r+gap*left;
+        return [cx+Math.cos(a)*R,cy+Math.sin(a)*R];
+      });
+    };
+    function run(points,laid) {
+      const line = path([...points,...laid],2);
+      // Everything before the first turn is free to ripple.
+      line.free = 1-laid.reduce((sum,[a,b],i) => i ? sum+Math.hypot(a-laid[i-1][0],b-laid[i-1][1]) : 0,0)/line.length;
+      return line;
+    }
+    function drop() {
+      const at = spot(), {cx,cy,r,gap,small,W,H} = at, [x,y] = scene.at('tip'), end = r+gap*wound;
+      // Above the button the thread hangs and comes in over the top. Beside it, it dips behind the paper and comes up under
+      // the button. Once the scarf is out of sight below, it comes up from there.
+      const below = ease((cy-y-r)/r), off = ease((y-H*.8)/(H*.2)), dip = (1-below)*(1-off);
+      const from = mix(mix(0,-.16,off),-.44,below)*Math.PI, dx = Math.sin(from), dy = -Math.cos(from), far = Math.hypot(x-cx,y-cy);
+      const a = [cx+Math.cos(from)*end,cy+Math.sin(from)*end], pull = mix(Math.min(far*.62,small ? 150 : 330),(H-cy)*.9,dip), fall = mix(mix(-40,Math.max(small ? 60 : 110,(cy-y)*.72),below),(H-y)*1.1,dip);
+      const c1 = [Math.min(x+(small ? 26 : 90),W+(small ? 16 : 40)),y+fall], c2 = [a[0]-dx*pull,a[1]-dy*pull];
+      return run(Array.from({length:9},(_,i) => { const u = i/9, q = 1-u; return [0,1].map(j => q**3*[x,y][j]+3*q*q*u*c1[j]+3*q*u*u*c2[j]+u**3*a[j]); }),lay(at,from));
+    }
     function cord() {
-      const {x,y,over,W,cx,cy,r,gap,small} = spot(), end = r+gap*wound;
+      if (low) return drop();
+      const at = spot(), {x,y,over,W,cx,cy,r,gap,small} = at, end = r+gap*wound;
       // Far above the scarf the thread swings out and up. Near it, it takes the way of a belt between two wheels: one turn,
       // wide enough to clear the figure's hair, then straight on to where it meets the spool.
       const edge = small ? W-7 : Math.min(W-24,x+W*.07), near = ease((cy+r+gap*FULL+52-over)/40);
@@ -145,33 +194,27 @@ window.spoolThread = (() => {
       const bend = Math.max(12,Math.min((y-over+8)/2,small ? 16 : 99)), start = Math.min(x,W-7-bend), dx = cx-start, dy = cy-y+bend;
       const meet = Math.atan2(dy,dx)+Math.acos(Math.max(-1,Math.min(1,(bend-end)/Math.hypot(dx,dy)))), belt = meet > Math.PI ? meet-Math.PI*2 : meet;
       const from = mix(small ? .35 : angle(),belt,near), pull = end*.9;
-      // Turns are laid from the inside out, so the whole spool turns as thread comes on.
-      const count = Math.ceil(wound*14), laid = Array.from({length:count+1},(_,i) => {
-        const left = wound*(1-i/count), a = from-(wound-left)*Math.PI*2, R = r+gap*left;
-        return [cx+Math.cos(a)*R,cy+Math.sin(a)*R];
-      });
+      const laid = lay(at,from);
       const nx = -Math.sin(-from), ny = -Math.cos(from);        // the direction thread arrives in
       const px = cx+Math.cos(from)*end-nx*pull, py = cy+Math.sin(from)*end-ny*pull;
       const swing = [[mix(x,edge,.62),y-(small ? 6 : 10)],[edge,mix(y,py,small ? .3 : .24)],[mix(px,edge,.45),mix(y,py,.8)],[px,py]];
       const round = k => { const a = mix(Math.PI/2,belt,k); return [start+Math.cos(a)*bend,y-bend+Math.sin(a)*bend]; };
       const [ax,ay] = round(1), u = Math.cos(belt), v = Math.sin(belt), bx = cx+u*end, by = cy+v*end, slack = Math.min(18,Math.hypot(bx-ax,by-ay)*.07);
-      const run = (k,o) => [mix(ax,bx,k)+u*o,mix(ay,by,k)+v*o];
-      const straight = [round(.4),round(.85),run(.34,slack),run(.78,-slack*.6)];
-      const line = path([[mix(x,start,near),y],...swing.map(([a,b],i) => [mix(a,straight[i][0],near),mix(b,straight[i][1],near)]),...laid],2);
-      // Everything before the first turn is free to ripple.
-      const coil = laid.reduce((sum,[a,b],i) => i ? sum+Math.hypot(a-laid[i-1][0],b-laid[i-1][1]) : 0,0);
-      line.free = 1-coil/line.length;
-      return line;
+      const along = (k,o) => [mix(ax,bx,k)+u*o,mix(ay,by,k)+v*o];
+      const straight = [round(.4),round(.85),along(.34,slack),along(.78,-slack*.6)];
+      return run([[mix(x,start,near),y],...swing.map(([a,b],i) => [mix(a,straight[i][0],near),mix(b,straight[i][1],near)])],laid);
     }
     function draw(t = scene.time) {
       measure();
       const pen = fresh(canvas), on = live();
       if (!on) levels.fill(0);
+      extra?.(pen,t,place && spot());
       if (!place) return;
       const target = REST+(FULL-REST)*Math.max(0,Math.min(1,turns())), still = !on && Math.abs(target-wound) < .002 && eased() >= 1;
       wound = !on && Math.abs(target-wound) < .002 || !coast.moving() ? target : wound+(target-wound)*(on ? .2 : .075);
-      const line = still ? resting ||= cord() : cord();
-      if (!still) resting = null;
+      const swung = scene.tilt !== seen; seen = scene.tilt;
+      const line = still && !swung ? resting ||= cord() : cord();
+      if (!still || swung) resting = null;
       loud = mix(loud,on ? levels[0] : 0,.12);
       scene.gust = loud;
       const big = place.small ? 9 : 14, late = Math.min(1,(performance.now()-heard)/STEP)/(levels.length-1);
@@ -358,5 +401,5 @@ window.spoolThread = (() => {
     try { if (sessionStorage.getItem('spool-seen')) return; sessionStorage.setItem('spool-seen','1'); } catch { return; }
     setTimeout(() => flick(img),document.getElementById('voice') ? 1800 : 500);
   });
-  return {winding, wave, path, rope, ring, fresh, sample, ease, out, flick, short, long, lively};
+  return {winding, wave, wind, turnsOf, path, rope, ring, fresh, sample, ease, out, flick, short, long, lively};
 })();

@@ -2,7 +2,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const all = (selector,from = document) => Array.from(from.querySelectorAll(selector));
-  const {wave, path, rope, ring:loop, fresh, sample, ease, out, long} = window.spoolThread;
+  const {wind, turnsOf, path, rope, ring:loop, fresh, sample, ease, out, long} = window.spoolThread;
   const coast = window.spoolCoast;
   const root = document.documentElement;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -25,13 +25,7 @@
   const sourceAt = t => notes.findIndex(note => t < note.at[1]-.001);
 
   // ---- the bar
-  const mast = document.querySelector('.mast'), menu = $('menu');
-  const showMenu = open => menu.setAttribute('aria-expanded',String(open));
-  const menuOpen = () => menu.getAttribute('aria-expanded') === 'true';
-  menu.onclick = () => { showMenu(!menuOpen()); if (menuOpen()) $('links').querySelector('a').focus({preventScroll:true}); };
-  document.addEventListener('keydown',event => { if (event.key === 'Escape' && menuOpen()) { showMenu(false); menu.focus(); } });
-  document.addEventListener('click',event => { if (!menu.contains(event.target)) showMenu(false); });
-  document.addEventListener('focusin',event => { if (!event.target.closest('#links,#menu')) showMenu(false); });
+  const mast = document.querySelector('.mast');
   coast.toggle($('motion'));
 
   // ---- sound
@@ -49,21 +43,16 @@
       now.dataset.from = line.dataset.from;
       if (on && !reduced.matches) now.animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:340,easing:'cubic-bezier(.2,.8,.24,1)'});
     }
-    const list = document.querySelector('.lines'), begun = on || t > 0 && t < total;
-    list.toggleAttribute('data-reading',begun);
-    for (const each of lines) {
-      if (begun && each === line) each.setAttribute('aria-current','true'); else each.removeAttribute('aria-current');
-    }
     seek.value = t;
     seek.setAttribute('aria-valuetext',Math.floor(t)+' of 28 seconds');
-    $('time').textContent = begun ? '0:'+String(Math.floor(t)).padStart(2,'0') : '0:28';
+    follow();
   }
   function state() {
     const on = speaking();
     $('hear').classList.toggle('playing',on);
     $('toggle').classList.toggle('playing',on);
     $('hear').querySelector('span').textContent = on ? 'Pause' : 'Hear an example';
-    $('toggle').setAttribute('aria-label',(on ? 'Pause' : 'Play')+' Six pictures each');
+    $('toggle').setAttribute('aria-label',(on ? 'Pause' : 'Play')+' the story');
     now.hidden = $('sample').hidden = !on;
     document.querySelector('.cover').classList.toggle('speaking',on);
     read();
@@ -75,12 +64,7 @@
   audio.onended = () => { audio.currentTime = 0; state(); };
   $('hear').onclick = $('toggle').onclick = () => speaking() ? audio.pause() : start();
   seek.oninput = () => { audio.currentTime = heard = seek.valueAsNumber; read(); wake(); };
-  for (const line of lines) {
-    const go = () => { audio.currentTime = Number(line.dataset.at)+.01; start(); };
-    line.onclick = go;
-    line.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); go(); } };
-  }
-  const rawButtons = all('.note .round');
+  const rawButtons = all('.coil');
   let rawNote = -1;
   rawButtons.forEach((button,i) => button.onclick = () => {
     if (rawNote === i && !raw.paused) return raw.pause();
@@ -92,7 +76,7 @@
     rawButtons.forEach((button,i) => {
       const on = i === rawNote && !raw.paused;
       button.classList.toggle('playing',on);
-      button.setAttribute('aria-label',(on ? 'Pause ' : 'Play ')+button.nextElementSibling.textContent);
+      button.setAttribute('aria-label',(on ? 'Pause ' : 'Play ')+button.textContent.trim());
     });
     wake();
   };
@@ -144,148 +128,67 @@
   hero.onframe = drawHero;
   hero.onresize = () => { layScarf(); drawHero(hero.time); };
 
-  // ---- how it works
+  // ---- how it works: three notes, wound up as they are in the journal, unwind into one story
   const how = $('how'), stage = how.querySelector('.stage'), yarn = how.querySelector('.yarn');
-  const steps = all('.step',how), articles = all('.note',how), tale = how.querySelector('.story');
-  // Wrap words once, so the words kept from each note can travel into the story.
-  function split(node) {
-    const words = [];
-    for (const child of [...node.childNodes]) {
-      if (child.nodeType === 1) { words.push(...split(child)); continue; }
-      const parts = child.textContent.split(/(\s+)/).filter(Boolean).map(part => {
-        if (!part.trim()) return document.createTextNode(part);
-        const word = document.createElement('span');
-        word.className = 'word'; word.textContent = part; words.push(word);
-        return word;
-      });
-      child.replaceWith(...parts);
-    }
-    return words;
-  }
-  const kept = articles.map(article => split(article.querySelector('mark')));
-  const dropped = articles.map(article => [...article.querySelector('p').childNodes].flatMap(child => {
-    if (child.nodeType !== 3 || !child.textContent.trim()) return [];
-    const span = document.createElement('span');
-    child.replaceWith(span); span.append(child);
-    return [span];
-  }));
-  const rolls = articles.map(article => {
-    const p = article.querySelector('p'), roll = document.createElement('span');
-    roll.className = 'roll'; roll.append(...p.childNodes); p.append(roll);
-    return roll;
-  });
-  const landed = lines.flatMap(line => split(line));
-  const from = kept.flat().map((word,i) => ({word, to:landed[i]}));
+  const steps = all('.step',how), tale = how.querySelector('.story');
+  const UNWIND = [.46,.68], SWEEP = [.68,.94];
   let place, film = false, p = 0, sweep = 0;
-
   function measure() {
-    film = !reduced.matches && innerHeight >= 540;
+    film = !reduced.matches && innerHeight >= 480;
     root.classList.toggle('film',film);
-    for (const {word,to} of from) { word.classList.remove('away'); to.classList.remove('splice'); to.style.transform = to.style.opacity = ''; }
-    for (const roll of rolls) roll.style.transform = '';
     colors = [0,1,2].map(i => token('--note-'+i));
-    const base = stage.getBoundingClientRect();
-    const local = node => { const r = node.getBoundingClientRect(); return {x:r.left-base.left, y:r.top-base.top, w:r.width, h:r.height}; };
-    place = {notes:articles.map(a => local(a.querySelector('.wave'))), story:local(tale.querySelector('.wave'))};
-    from.forEach((item,i) => {
-      const to = local(item.to), source = kept.findIndex(words => words.includes(item.word)), note = notes[source];
-      const start = local(item.word), k = kept[source].indexOf(item.word)/kept[source].length;
-      Object.assign(item,{dx:start.x-to.x, dy:start.y-to.y, scale:start.w/to.w, row:to.y, when:mix(note.at[0],note.at[1],k)/total});
-    });
-    // A run of words that shares a line in the note and in the story is one cut: it travels in one piece.
-    let cut = -1, last;
-    for (const item of from) {
-      const top = Math.round(item.word.getBoundingClientRect().top);
-      if (!last || last.top !== top || Math.abs(last.row-item.row) > 4 || last.dropped !== item.word.closest('.note')) cut++;
-      last = {top, row:item.row, dropped:item.word.closest('.note')};
-      item.cut = cut;
-    }
-    for (const item of from) item.at = item.cut/(cut+1);
-    // Phone notes show two lines; picking one scrolls it to the part that was kept.
-    rolls.forEach((roll,i) => { roll.reach = phone.matches && film ? Math.min(roll.offsetHeight-roll.parentNode.clientHeight,kept[i][0].offsetTop-roll.offsetTop) : 0; });
+    const base = stage.getBoundingClientRect(), local = node => { const r = node.getBoundingClientRect(); return {x:r.left-base.left+r.width/2, y:r.top-base.top+r.height/2, w:r.width, h:r.height}; };
+    place = {coils:rawButtons.map(button => local(button.querySelector('i'))), story:local(tale.querySelector('.wave'))};
   }
   const show = (node,amount,shift = 0) => { node.style.opacity = amount; node.style.transform = shift ? 'translateY('+shift.toFixed(1)+'px)' : ''; node.style.visibility = amount < .01 ? 'hidden' : ''; };
-  const PICK = [.17,.36], WAVES = [.43,.6], JOIN = [.48,.8];
-
+  // One line at a time: the one being played, or the one the scroll has reached.
+  const begun = () => speaking() || audio.currentTime > 0 && audio.currentTime < total;
+  const clock = () => begun() ? heard : sweep*total;
+  function follow() {
+    const line = lineAt(Math.min(clock(),total-.01));
+    for (const each of lines) each.toggleAttribute('data-now',each === line);
+  }
+  // What the film is not showing can't be clicked, but the Tab key still finds it and takes the film there.
+  const reach = (node,amount) => { node.style.opacity = amount; node.style.pointerEvents = amount < .5 ? 'none' : ''; };
+  const turnTo = (node,at) => node.addEventListener('focusin',() => {
+    if (film && node.style.opacity < .5) requestAnimationFrame(() => scrollTo({top:how.getBoundingClientRect().top+scrollY+(how.offsetHeight-innerHeight)*at, behavior:'instant'}));
+  });
+  turnTo(tale,.97); for (const button of rawButtons) turnTo(button,.1);
   function act() {
-    if (!film) {
-      for (const node of [...steps,...articles,tale.querySelector('header'),tale.querySelector('.byline'),...dropped.flat()]) node.style.cssText = '';
-      return;
-    }
+    if (!film) { for (const node of [...steps,tale,...rawButtons]) node.style.cssText = ''; return; }
     const box = how.getBoundingClientRect();
     p = clamp(-box.top/(box.height-innerHeight));
     // One heading leaves before the next arrives.
-    const leave = at => ease((p-at)/.03), come = at => out((p-at-.028)/.04), a = come(.12), b = come(.47);
-    show(steps[0],1-leave(.12),-22*leave(.12)); show(steps[1],Math.min(a,1-leave(.47)),26*(1-a)-22*leave(.47)); show(steps[2],b,26*(1-b));
-    const chosen = ease((p-PICK[0])/(PICK[1]-PICK[0])), gone = ease((p-WAVES[0]+.02)/.07);
-    dropped.flat().forEach((span,i,list) => { span.style.opacity = mix(1,.2,ease(chosen*1.8-i/list.length*.8))*(1-gone); });
-    articles.forEach((article,i) => {
-      const head = article.querySelector('header');
-      head.style.opacity = 1-gone; head.style.visibility = gone > .98 ? 'hidden' : '';
-      article.querySelector('p').style.color = 'color-mix(in srgb,'+colors[i]+' '+Math.round(74*chosen)+'%,var(--ink))';
-      article.querySelector('p').style.opacity = phone.matches ? 1-gone : '';
-      article.inert = gone > .5;
-    });
-    const begin = phone.matches ? .57 : JOIN[0], t = (p-begin)/(JOIN[1]-begin);
-    rolls.forEach(roll => { roll.style.transform = roll.reach ? 'translateY('+(-roll.reach*ease(chosen*1.4-.2)).toFixed(1)+'px)' : ''; });
-    sweep = phone.matches && t > 0 && t < 1 ? t : 0;
-    for (const {word,to,dx,dy,scale,at,when} of from) {
-      if (phone.matches) {               // a playhead crosses the joined sound and each word arrives as it is reached
-        const e = out((t-when*.94)/.06);
-        word.classList.toggle('away',gone > .98);
-        to.style.opacity = e; to.style.transform = e < 1 ? 'translateY('+(9*(1-e)).toFixed(1)+'px)' : '';
-        continue;
-      }
-      const e = clamp((t-at*.62)/.38), moving = e > 0, air = moving && e < 1;
-      word.classList.toggle('away',moving);
-      to.classList.toggle('splice',air);
-      if (!moving) { to.style.opacity = 0; continue; }
-      // Lifts first, slides across, then settles: the sideways move leads and the drop follows.
-      const go = ease(e*1.15), x = 1-go, y = 1-ease(e*1.3-.3), lift = Math.sin(Math.PI*e)*-16;
-      to.style.opacity = 1;
-      to.style.transform = air ? 'translate('+(dx*x).toFixed(1)+'px,'+(dy*y+lift).toFixed(1)+'px) scale('+mix(scale,1,go).toFixed(3)+')' : '';
-    }
-    const done = ease((p-JOIN[1]+.06)/.07);
-    show(tale.querySelector('header'),done,10*(1-done)); show(tale.querySelector('.byline'),done);
-    tale.inert = done < .5;
-    tale.style.pointerEvents = done < .5 ? 'none' : '';
+    const leave = at => ease((p-at)/.03), come = at => out((p-at-.028)/.04), a = come(.18), b = come(.44);
+    show(steps[0],1-leave(.18),-22*leave(.18)); show(steps[1],Math.min(a,1-leave(.44)),26*(1-a)-22*leave(.44)); show(steps[2],b,26*(1-b));
+    const gone = ease((p-.43)/.05), told = ease((p-SWEEP[0]+.03)/.04);
+    for (const button of rawButtons) reach(button,1-gone);
+    sweep = clamp((p-SWEEP[0])/(SWEEP[1]-SWEEP[0]));
+    reach(tale,told);
+    follow();
   }
-
-  function drawYarn(t) {
+  function drawYarn() {
     if (!place) return;
-    const ctx = fresh(yarn), small = phone.matches, line = small ? 2.6 : 3.4, pitch = small ? 4.4 : 6;
-    const enter = film ? clamp(1.15-how.getBoundingClientRect().top/innerHeight) : 1;
-    const chosen = film ? ease((p-PICK[0])/(PICK[1]-PICK[0])) : 1, q = film ? ease((p-WAVES[0])/(WAVES[1]-WAVES[0])) : 0;
-    const settled = !film || q >= 1;
+    const ctx = fresh(yarn), small = phone.matches, end = place.story;
+    const enter = film ? clamp(1.2-how.getBoundingClientRect().top/innerHeight) : 1, chosen = film ? ease((p-.2)/.12) : 0;
+    const coil = (note,i,k,alpha) => {
+      const {x,y,w} = place.coils[i], [a,b] = note.keep.map(n => n/note.length), wide = end.w*(note.at[1]-note.at[0])/total/(b-a);
+      wind(ctx,note.levels,{x, y, r:w*.215, gap:w*.062, amp:w*.036, line:small ? 2.6 : 3.4, pitch:small ? 4.4 : 6, turns:turnsOf(note.length)*1.5, color:colors[i], alpha:s => alpha(s,s >= a && s <= b,(s-a)/(b-a)), k,
+        to:{x:end.x-end.w/2+end.w*note.at[0]/total-wide*a, y:end.y, w:wide, h:end.h}});
+    };
+    const at = clock()/total, told = begun() || film && sweep > 0 && sweep < 1;
+    const line = (note,i) => coil(note,i,1,(s,kept,part) => !kept ? 0 : told && mix(note.at[0],note.at[1],part)/total > at ? .36 : 1);
     notes.forEach((note,i) => {
-      const box = place.notes[i], [a,b] = note.keep.map(n => n/note.length), color = colors[i];
-      const drawn = film ? ease(enter*1.7-i*.28) : 1;
-      if (drawn <= 0) return;
-      const heardRaw = rawNote === i && !raw.paused || raw.currentTime > 0 && rawNote === i ? raw.currentTime/note.length : 1;
-      const lay = (f,g,swell,alpha) => {
-        g = Math.min(g,drawn);
-        if (g > f) wave(ctx,note.levels,{x:box.x+box.w*f, y:box.y+box.h/2, w:box.w*(g-f), h:box.h, from:f, to:g, color, line, pitch, swell,
-          alpha:s => alpha*(heardRaw < 1 && mix(f,g,s) > heardRaw ? .4 : 1)});
-      };
-      if (q < 1 || !film) {
-        const rest = film ? mix(1,.12,chosen) : .5, fade = film ? mix(1,.3,chosen)*(1-ease(q*5)) : .45;
-        if (fade > .01) { lay(0,a,rest,fade); lay(b,1,rest,fade); }
-      }
-      if (!film) return lay(a,b,1,1);
-      if (settled) return;
-      // The kept length lifts out of its note and lands in its own place in the story.
-      const e = ease(q*1.25-i*.11), end = place.story;
-      const x = mix(box.x+box.w*a,end.x+end.w*note.at[0]/total,e), w = mix(box.w*(b-a),end.w*(note.at[1]-note.at[0])/total,e);
-      const y = mix(box.y+box.h/2,end.y+end.h/2,e)-Math.sin(Math.PI*e)*(small ? 14 : 34)*(i-1), h = mix(box.h,end.h,e);
-      const cut = Math.min(1,(drawn-a)/(b-a));
-      if (cut > 0) wave(ctx,note.levels,{x, y, w:w*cut, h, from:a, to:mix(a,b,cut), color, line:mix(line,line*1.15,e), pitch});
+      const k = film ? clamp((p-UNWIND[0]-i*.02)/(UNWIND[1]-UNWIND[0]-.04)) : 0;
+      if (k >= 1) return line(note,i);
+      // Each winds itself up as it comes into view; picking dims what the story leaves out.
+      const drawn = film ? ease(enter*1.8-i*.25) : 1, played = rawNote === i && raw.currentTime > 0 && !raw.ended ? raw.currentTime/note.length : 1;
+      ctx.save(); ctx.translate(place.coils[i].x,place.coils[i].y); ctx.rotate((drawn-1)*2.4); ctx.translate(-place.coils[i].x,-place.coils[i].y);
+      coil(note,i,k,(s,kept) => s > drawn ? 0 : (s > played ? .35 : 1)*(kept ? 1 : mix(1,.16,chosen)*(1-ease(k*4))));
+      ctx.restore();
+      if (!film) line(note,i);
     });
-    if (settled) {
-      const box = place.story, at = sweep || heard/total, begun = at > 0 && at < 1;
-      wave(ctx,story,{x:box.x, y:box.y+box.h/2, w:box.w, h:box.h, line:line*1.15, pitch, color:s => colors[sourceAt(s*total)] ?? colors[2],
-        alpha:s => begun && s > at ? .36 : 1, swell:1});
-      if (begun) { ctx.fillStyle = token('--ink'); ctx.beginPath(); ctx.roundRect(box.x+box.w*at-1.5,box.y-2,3,box.h+4,1.5); ctx.fill(); }
-    }
+    if (told) { ctx.fillStyle = token('--ink'); ctx.beginPath(); ctx.roundRect(end.x-end.w/2+end.w*at-1.5,end.y-end.h/2-4,3,end.h+8,1.5); ctx.fill(); }
   }
 
   // ---- where the notes go: the thread passes each stop with a turn around it
@@ -397,7 +300,7 @@
     if (speaking()) { read(); if (hero.at && heroStage.getBoundingClientRect().bottom <= 0) heard = audio.currentTime; }
     else heard = audio.currentTime;
     if (!reduced.matches) clouds.forEach((cloud,i) => { cloud.style.translate = (p*(i ? -16 : 11)).toFixed(2)+'vw 0'; });
-    act(); drawYarn(performance.now()/1000); drawLine(); fall(); bar();
+    act(); drawYarn(); drawLine(); fall(); bar();
     if (!coast.moving()) drawHero(hero.time);
     if (speaking() || !raw.paused) wake();
   }

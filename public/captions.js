@@ -149,7 +149,7 @@ window.spoolCaptions = (() => {
     try { language.value = localStorage.getItem('spool-language') || 'auto'; } catch {}
     if (!language.value) language.value = 'auto';
     function label(text) {
-      button.lastElementChild.textContent = text || (on ? 'Captions on' : 'Captions off');
+      button.lastElementChild.textContent = text || (on ? 'Captions on' : 'Captions');
       button.setAttribute('aria-pressed',String(on));
     }
     const say = text => { $('liveState').textContent = text; };
@@ -169,7 +169,7 @@ window.spoolCaptions = (() => {
         problem = '';
       } catch {}
       button.disabled = false;
-      label(problem.includes('aren’t') ? 'Captions unavailable' : '');
+      label('');
       $('captionTerms').hidden = $('captionYes').hidden = !!problem;
       $('captionNote').textContent = problem;
       $('captionNo').textContent = problem ? 'Close' : 'Not now';
@@ -198,7 +198,7 @@ window.spoolCaptions = (() => {
       const mine = note, from = mine.taped;
       if (!mine.words) {
         const host = node('div','','words');
-        written.replaceChildren(host,node('p','Start talking. Your words follow a few seconds behind.','waiting'));
+        written.replaceChildren(host,node('p','Start talking.','waiting'));
         mine.words = window.spoolWords.create(host,{onedit:() => { mine.edited = true; keep(mine); }});
         mine.words.edit(true);
         mine.origin = mine.eaten = mine.done = from;
@@ -281,7 +281,7 @@ window.spoolCaptions = (() => {
 
     // Keep the end of the page in view, unless someone is correcting or reading further up.
     function follow(mine) {
-      const box = $('library'), page = getComputedStyle(box).overflowY === 'auto' ? box : document.scrollingElement;
+      const page = $('live');
       if (mine.words.busy() || page.scrollHeight-page.scrollTop-page.clientHeight > 260) return;
       page.scrollTo({top:page.scrollHeight, behavior:reduced.matches ? 'instant' : 'smooth'});
     }
@@ -344,7 +344,7 @@ window.spoolCaptions = (() => {
         if (mine.id) await store(mine);
         else if (mine.words.text()) app.unsaved(mine.words.text());
       },
-      id:() => note?.id, page:() => note?.words && written.firstElementChild, correcting:() => !!note?.words?.busy()};
+      id:() => note?.id, correcting:() => !!note?.words?.busy()};
   }
   return {check, listen, phrases, notice, page};
 })();

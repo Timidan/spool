@@ -1,8 +1,8 @@
 'use strict';
 // Stories: ordering the recordings, the wait, and a player that shows which recording every part came from.
 window.spoolStory = app => {
-  const {$, node, icon, clock, device, reduced, waves} = app;
-  const {wave, fresh, ease, out} = window.spoolThread, {create, joined, readable} = window.spoolWords;
+  const {$, node, icon, clock, device, reduced, waves, tone} = app;
+  const {wave, wind, fresh, ease, out} = window.spoolThread, {create, joined, readable} = window.spoolWords;
   const endpoint = '/api/demo/story', notice = 'claude-30d-v2', correcting = 'story-corrections-v1';
   const form = $('compose'), loom = $('loom'), canvas = loom.querySelector('canvas'), strands = $('strands'), tell = $('tell'), seek = $('seek');
   const mix = (a,b,t) => a+(b-a)*t, clamp = (n,a = 0,b = 1) => Math.min(b,Math.max(a,n)), now = () => performance.now();
@@ -10,13 +10,12 @@ window.spoolStory = app => {
 
   // ---- the threads in the sky. Each recording is one thread; a story is the kept lengths of them, joined.
   // cuts: {row, a, b} in seconds of the recording (when its place is known), {u, v} in seconds of the story.
-  let rows = [], cuts = [], length = 0, state = 'idle', since = 0, frame, hover, time = null, original = null, joins = [];
-  const deep = {'#4475ed':'#2454d6','#c98200':'#a56700','#009885':'#006e60','#9661d8':'#7139bd','#b8439f':'#9a2783'};
-  const tone = color => document.documentElement.dataset.theme === 'dark' ? app.shade(color) : deep[color] || color;
+  let rows = [], cuts = [], length = 0, state = 'idle', since = 0, frame, hover, time = null, original = null, joins = [], unwound;
   const levelsOf = id => waves.get(id) || [0,0];
   function rowFor(source) {
     const el = node('li'), name = node('b',source.name), gone = !source.item;
-    el.append(name,node('span',gone ? 'deleted' : clock(Math.max(1,Math.round(source.duration)))));
+    el.append(name);
+    if (gone) el.append(node('span','deleted'));
     el.style.setProperty('--entry-color',tone(source.color));
     if (source.item) app.watch(source.item.id,paint);
     return {...source, el, sent:1};
@@ -25,7 +24,8 @@ window.spoolStory = app => {
     const old = new Map(rows.map(row => [row.id,row]));
     rows = sources.map(source => Object.assign(old.get(source.id) || rowFor(source),{color:source.color}));
     strands.replaceChildren(...rows.map(row => row.el));
-    cuts = []; joins = []; length = 0; time = original = null;
+    cuts = []; joins = []; length = 0; time = original = unwound = null;
+    $('capture').style.setProperty('--n',rows.length);
     state = 'hanging'; since = now();
     tell.disabled = !rows.length;
     paint();
@@ -33,11 +33,10 @@ window.spoolStory = app => {
   function shape() {
     const W = canvas.clientWidth, H = canvas.clientHeight, n = rows.length || 1, label = H < 200 ? 15 : 19;
     const woven = state !== 'woven' ? 0 : !rows.length ? 1 : lively() ? ease((now()-since-100)/850) : 1;
-    const S = seek.offsetHeight || 60, region = H-S-Math.max(H < 300 ? 14 : 26,tell.offsetHeight/2+18-S/2), pitch = Math.min(H/Math.max(2,n),104), tight = Math.min(region/n,96);
+    const S = seek.offsetHeight || 60, region = H-S-(H < 300 ? 14 : 22), pitch = Math.min(H/Math.max(2,n),104), tight = region/n;
     const longest = Math.max(1,...rows.map(row => row.duration));
-    // The round button stands beside the recordings while they are chosen, and beside the story once there is one.
-    const R = tell.offsetLeft-canvas.offsetLeft-parseFloat(getComputedStyle(tell).marginLeft), wide = mix(R,W-6,woven);
-    return {W, H, S, Y:H-S/2, woven, label, wide, x:s => 3+(R-6)*s/length, from:s => clamp((s-3)/(R-6))*length, at:i => {
+    const wide = W-6;
+    return {W, H, S, Y:H-S/2, woven, label, wide, x:s => 3+wide*s/length, from:s => clamp((s-3)/wide)*length, at:i => {
       const h = mix(Math.min(pitch-label-10,58),Math.max(12,Math.min(tight-label-8,48)),woven);
       return {h, y:mix((H-pitch*n)/2+pitch*i,(region-tight*n)/2+tight*i,woven)+label+h/2+2, w:wide*Math.max(.2,rows[i].duration/longest)};
     }};
@@ -61,12 +60,15 @@ window.spoolStory = app => {
       else if (Math.abs(goal.y-row.y) > .3) { row.y += (goal.y-row.y)*.2; more = true; } else row.y = goal.y;
       row.h = goal.h; row.w = goal.w;
       const color = tone(row.color), levels = levelsOf(row.id), box = {x:3, y:row.y, w:row.w, h:row.h, color, line, pitch};
-      const drawn = motion && row.born ? out((now()-row.born)/700) : 1;
-      if (drawn < 1) more = true;
+      const drawn = motion && row.born ? out((now()-row.born)/700) : 1, k = motion && row.from ? clamp((now()-row.off)/900) : 1;
+      if (drawn < 1 || k < 1) more = true;
+      row.el.style.opacity = k < 1 ? ease(k*2-1) : '';
       row.el.style.maxWidth = wide+'px';
       row.el.style.transform = `translateY(${(row.y-row.h/2-label-1).toFixed(1)}px)`;
       row.el.classList.toggle('lit',lit?.row === row || original?.row === row);
-      if (row.flying) { row.flying.style.top = canvas.getBoundingClientRect().top+row.y-row.flying.offsetHeight/2+'px'; return; }
+      // It was a coil a moment ago. The thread runs off it and lies down as this row.
+      if (k < 1) return wind(pen,levels,{...row.from, k, pitch, to:{x:3, y:row.y, w:row.w, h:row.h}});
+      row.from = null;
       if (!row.item) return wave(pen,[0,0],{...box, alpha:.35});
       if (state !== 'woven') return wave(pen,levels,{...box, w:row.w*drawn, to:drawn,
         swell:wait && motion ? s => .66+.34*Math.sin(s*6-t*2.2-i*1.3) : 1, alpha:s => s <= row.sent ? 1 : .38});
@@ -96,7 +98,9 @@ window.spoolStory = app => {
         if (cut === playing && !end) strand(clamp((time-cut.u)/(cut.v-cut.u)),2.6,1);
       }
       pen.setLineDash([]); pen.globalAlpha = 1;
-      cuts.forEach((cut,i) => {
+      const loose = unwound && motion ? clamp((now()-unwound.off)/900) : 1;
+      if (loose < 1) { more = true; wind(pen,levelsOf(app.story()?.id),{...unwound, k:loose, pitch, to:{x:3, y:Y, w:wide, h:S}}); }
+      else cuts.forEach((cut,i) => {
         const e = motion && cut.row?.item ? ease((gone-.35-i*gap())/.75) : 1;
         if (e < 1) more = true;
         if (e <= 0) return;
@@ -126,6 +130,7 @@ window.spoolStory = app => {
     return levels[Math.floor(clamp((app.time() ?? 0)/(item?.duration || 1))*(levels.length-1))] || 0;
   }
   addEventListener('resize',() => { for (const row of rows) row.y = null; paint(); });
+  new ResizeObserver(() => { $('capture').style.setProperty('--panel',form.offsetHeight+'px'); for (const row of rows) row.y = null; paint(); }).observe(form);
   new MutationObserver(() => { for (const row of rows) row.el.style.setProperty('--entry-color',tone(row.color)); paint(); })
     .observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
   // Pointing at a thread: the story seeks, a recording plays from that moment.
@@ -148,9 +153,10 @@ window.spoolStory = app => {
 
   // ---- playing. The same round button plays the story, or the chosen recordings in their order.
   function face(playing) {
-    tell.replaceChildren($('waited') || waited,icon(playing ? 'pause' : 'play'));
-    tell.setAttribute('aria-label',playing ? 'Pause' : app.view() === 'story' ? 'Play story' : 'Play these recordings in order');
-    tell.title = tell.getAttribute('aria-label');
+    const editing = words?.editing(), story = app.view() === 'story';
+    tell.replaceChildren($('waited') || waited,icon(story && editing ? 'check' : playing ? 'pause' : 'play'));
+    tell.title = story && editing ? 'Done' : playing ? 'Pause' : story ? 'Play' : 'Play these notes in order';
+    tell.setAttribute('aria-label',tell.title);
   }
   const waited = $('waited');
   const deck = {
@@ -167,73 +173,51 @@ window.spoolStory = app => {
   };
   let words, here, touched = 0;
   // The page follows the voice, unless the reader has just scrolled somewhere else.
-  $('library').addEventListener('wheel',() => { touched = now(); },{passive:true});
-  $('library').addEventListener('touchmove',() => { touched = now(); },{passive:true});
+  $('story').addEventListener('wheel',() => { touched = now(); },{passive:true});
+  $('story').addEventListener('touchmove',() => { touched = now(); },{passive:true});
   function follow(el) {
-    const box = $('library'), at = el.getBoundingClientRect(), page = box.getBoundingClientRect();
-    if (now()-touched < 5000 || words.editing() || at.top > page.top+70 && at.bottom < page.bottom-90) return;
+    const box = $('telling'), at = el.getBoundingClientRect(), page = box.getBoundingClientRect();
+    if (now()-touched < 5000 || words.editing() || at.top > page.top+page.height*.12 && at.bottom < page.bottom-page.height*.38) return;
     box.scrollTo({top:box.scrollTop+at.top-page.top-page.height*.3, behavior:lively() ? 'smooth' : 'instant'});
   }
   // An original, heard in its own thread. In the composer they follow one another.
   function hear(row,at = 0,next) {
     const button = () => document.querySelector(`.original[data-id="${row.id}"]`);
     app.play(row.item,{append:el => loom.append(el),
-      setPlaying(on) { if (on) { original = {row}; time = null; words?.at(null); } if (next) face(on); button()?.classList.toggle('on',on); if (button()) button().lastElementChild.textContent = on ? 'Pause original' : 'Play original'; paint(); },
+      setPlaying(on) { if (on) { original = {row}; time = null; words?.at(null); } if (next) face(on); button()?.classList.toggle('on',on); if (button()) button().replaceChildren(icon(on ? 'pause' : 'headset')); paint(); },
       updatePlayer() { paint(); },
       resetPlayer() { this.setPlaying(false); original = null; paint(); },
       ended:next},at);
   }
   function run(i = 0) { const row = rows[i]; if (row) hear(row,0,() => app.view() !== 'story' && run(i+1)); }
   tell.onclick = () => {
-    if (app.view() === 'story') app.play(app.story(),deck);
+    if (app.view() === 'journal') app.next();
+    else if (app.view() === 'story') { if (!done()) app.play(app.story(),deck); }
     else if (original) app.play(original.row.item);
     else run();
   };
   seek.oninput = () => { time = seek.valueAsNumber; $('at').textContent = clock(time); paint(); };
   seek.onchange = () => app.play(app.story(),deck,seek.valueAsNumber);
 
-  // ---- choosing. Ticking a recording lifts its thread out of the journal into the sky.
+  // ---- choosing
   const source = item => ({id:item.id, item, name:app.titleOf(item), duration:item.duration, color:app.colorOf(item)});
   let chosen = [];
-  function pick(items,from) {
-    const added = items.find(item => !rows.some(row => row.id === item.id));
-    chosen = items;
-    hang(items.map(source));
-    const row = added && rows.find(row => row.id === added.id);
-    if (!row) return;
-    row.born = now();
-    if (!from || !lively() || !waves.has(row.id)) return;
-    draw();
-    const box = canvas.getBoundingClientRect(), a = from.getBoundingClientRect(), h = Math.max(24,row.h), fly = node('canvas','','fly');
-    if (!row.w || a.width < 20) return;
-    Object.assign(fly.style,{left:box.left+'px', top:box.top+row.y-h/2+'px', width:row.w+6+'px', height:h+'px'});
-    document.body.append(fly);
-    wave(fresh(fly),levelsOf(row.id),{x:3, y:h/2, w:row.w, h:h-6, color:tone(row.color), line:3, pitch:6});
-    row.born = 0; row.flying = fly; const done = () => { fly.remove(); row.flying = null; paint(); };
-    fly.animate([{transform:`translate(${a.left-box.left}px,${a.top+a.height/2-box.top-row.y}px) scale(${a.width/(row.w+6)},${a.height/h})`},{transform:'none'}],
-      {duration:480, easing:'cubic-bezier(.4,.05,.15,1)'}).finished.then(done,done);
-  }
-
   // ---- shaping
   let ready = false, sending = false, request, countdown, shareable = [], stuck = [];
-  const total = () => chosen.reduce((sum,item) => sum+item.duration,0);
   // A correction replaces the words of the whole recording, so one with missing words can't be sent.
   function whole(item) {
     const text = item.transcript?.trim() || '';
     return text.length > 0 && text.length <= 3000 && !item.segments?.some(part => part.gap) && (item.heard == null || item.heard > item.duration-.8);
   }
   function row(item,i) {
-    const li = node('li'), name = app.titleOf(item), select = node('select'), words = joined(item.segments || []) || item.transcript;
+    const li = node('li'), name = app.titleOf(item), select = node('select');
     for (const [code,label] of Object.entries(app.languages)) select.add(new Option(label,code));
     select.name = 'language'+i;
     select.value = item.language in app.languages ? item.language : 'auto';
     select.setAttribute('aria-label','Language of '+name);
     li.dataset.id = item.id;
     li.style.setProperty('--entry-color',app.colorOf(item));
-    const who = node('div','','who');
-    who.append(node('b',name),node('span',app.date(item.created)),select);
-    li.append(who);
-    if (words) li.append(node('p',words,'gist'));
+    li.append(node('b',name),select);
     const tools = node('div','','order');
     const step = (label,glyph,by) => {
       const b = app.action(label+' '+name,glyph,glyph,() => shift(i,by));
@@ -252,20 +236,17 @@ window.spoolStory = app => {
       const delta = (before.get(li.dataset.id) ?? li.getBoundingClientRect().top)-li.getBoundingClientRect().top;
       if (delta) li.animate([{transform:`translateY(${delta}px)`},{transform:'none'}],{duration:320, easing:'cubic-bezier(.3,.1,.15,1)'});
     }
-    $('addMore').hidden = chosen.length >= 3;
     $('everyRow').hidden = chosen.length < 2;
-    $('total').textContent = clock(Math.round(total()));
     const fixed = chosen.filter(item => item.edited);
     shareable = fixed.filter(whole); stuck = fixed.filter(item => !whole(item) && item.transcript);
     const names = items => new Intl.ListFormat('en').format(items.map(item => '“'+app.titleOf(item)+'”'));
     $('corrections').hidden = !shareable.length;
     if (shareable.length) {
-      $('shareText').textContent = 'Also send my corrected words for '+names(shareable)+'. Claude reads them instead of Deepgram’s. The sound stays the same.';
-      $('sharing').replaceChildren(...shareable.flatMap(item => [node('dt',app.titleOf(item)),node('dd',item.transcript)]));
-    }
+      $('shareText').textContent = 'Also send my corrected words for '+names(shareable)+'. They guide the cut, not the sound.';
+      }
+    $('sharing').replaceChildren(...shareable.flatMap(item => [node('dt','Your words for '+app.titleOf(item)),node('dd',item.transcript)]));
     $('kept').hidden = !stuck.length;
-    if (stuck.length) $('kept').textContent = 'Your corrected words for '+names(stuck)+' stay on this device. '+(stuck.some(item => item.transcript.length > 3000) ? 'They are too long to send.' : 'Captions missed part of the recording, so they can’t be sent.');
-    outcome();
+    if (stuck.length) $('kept').textContent = 'Your corrected words for '+names(stuck)+' stay on this device. '+(stuck.some(item => item.transcript.length > 3000) ? 'They are too long to send.' : 'Captions missed part of the note, so they can’t be sent.');
   }
   function shift(i,by) {
     app.silence();
@@ -283,21 +264,14 @@ window.spoolStory = app => {
     withdraw(); list(); hang(chosen.map(source));
     $('chosen').children[Math.min(i,chosen.length-1)].querySelector('.out').focus();
   }
-  function outcome() {
-    const {detail,lengthTarget} = form.elements;
-    $('outcome').textContent = [{concise:'A short excerpt that ends on your latest words.', balanced:'The main thread, with the context and one example it needs.',
-      detailed:'The setup, the turns and the examples along the way.'}[detail.value],
-      chosen.length < 2 ? '' : $('every').checked ? 'Something from every recording.' : 'Only the recordings that fit.',
-      {0:'As long as it needs to be.', 30:'30 seconds at most.', 60:'1 minute at most.'}[lengthTarget.value]].filter(Boolean).join(' ');
-  }
   function progress(text,error = false) { app.status(text,error,$('progress')); }
   function actions() {
     const open = ready && !sending && !countdown && navigator.onLine;
-    $('agree').disabled = $('share').disabled = $('send').disabled = $('without').disabled = !open;
+    $('share').disabled = $('send').disabled = $('without').disabled = !open;
   }
-  // Permission is for exactly this choice, order, settings and wording.
+  // Each press of the button is a new permission, for exactly this choice, order, settings and wording.
   function withdraw() {
-    $('agree').checked = $('share').checked = false;
+    $('share').checked = false;
     $('without').hidden = true;
     actions();
   }
@@ -308,7 +282,7 @@ window.spoolStory = app => {
       item.language = event.target.value;
       device.update(item.id,{language:item.language}).catch(() => {});
     }
-    if (event.target !== $('agree') && event.target !== $('share')) { withdraw(); outcome(); }
+    if (event.target !== $('share')) withdraw();
     else if (ready) progress('');
     actions();
   };
@@ -321,8 +295,7 @@ window.spoolStory = app => {
   async function check() {
     const turn = ++asked, signal = AbortSignal.timeout(10000);
     ready = false; withdraw(); offerCheck(false);
-    if (!navigator.onLine) return progress('You’re offline. Your recordings, order and settings stay here, and nothing is sent.');
-    progress('Checking whether stories are available…');
+    if (!navigator.onLine) return progress('You’re offline. Weaving needs a connection.');
     try {
       // Browsers say they are online a moment before they are, so a failed question is asked once more.
       const ask = () => fetch(endpoint,{credentials:'same-origin', cache:'no-store', redirect:'error', signal});
@@ -330,27 +303,31 @@ window.spoolStory = app => {
       if (!response.ok) throw new Error();
       const {available, details, notice:version, correction_notice} = await response.json();
       if (turn !== asked) return;
-      if (!available) { offerCheck(true); return progress('Creating stories is paused. Your recordings stay on this device, and you can still play and export them.'); }
-      if (version !== notice || correction_notice !== correcting) return progress('The processing notice has changed. Close and reopen Spool to read it before you create a story.',true);
+      if (!available) { offerCheck(true); return progress('Weaving is paused right now. Your notes are safe here.'); }
+      if (version !== notice || correction_notice !== correcting) return progress('The privacy notice has changed. Close and reopen Spool to read it first.',true);
       if (!Object.keys(details || {}).length) throw new Error();
       app.list($('disclosures'),details);
       ready = true;
       progress('');
-    } catch { if (turn !== asked) return; offerCheck(true); progress('Spool couldn’t be reached. Your recordings stay on this device.',true); }
+    } catch { if (turn !== asked) return; offerCheck(true); progress('Spool couldn’t be reached. Your notes are safe here.',true); }
     finally { actions(); }
   }
   // A new story starts from the plain settings. Going back to add a recording keeps the ones that were chosen.
   function begin() { form.reset(); $('chosen').replaceChildren(); }
+  // Where a coil is, in the loom's own pixels, so its thread can run off it.
+  const coilAt = (item,box) => { const home = canvas.getBoundingClientRect(), {x,y,...rest} = app.wound(box.width,item); return {...rest, x:x+box.left-home.left, y:y+box.top-home.top}; };
   function compose(items) {
+    const coils = new Map(items.map(item => [item.id,app.rowOf(item.id)?.querySelector('canvas').getBoundingClientRect()]));
     chosen = items;
     sending = false; clearInterval(countdown); countdown = null;
     list(); hang(chosen.map(source)); face(false);
     form.querySelectorAll('details').forEach(el => { el.open = false; });
     app.status('');   // a note about the journal would lie over the button here
     app.show('compose',$('composeTitle'));
+    if (lively()) for (const row of rows) if (coils.get(row.id)?.width) { row.from = coilAt(row.item,coils.get(row.id)); row.off = now(); }
+    paint();
     check();
   }
-  $('addMore').onclick = () => app.back();
 
   // ---- the wait. Sending is measured by the browser. After that only the time is known, so only the time is shown.
   function post(data,headers,onsent) {
@@ -372,16 +349,10 @@ window.spoolStory = app => {
     state = 'waiting'; since = began = now();
     for (const row of rows) row.sent = 0;
     app.show('making',$('makingTitle'));
-    $('makingNote').textContent = 'Sending '+(rows.length === 1 ? 'your recording' : 'your '+rows.length+' recordings')+'. Keep Spool open.';
     const last = app.items().find(item => item.made?.took_s);
-    $('lastTime').textContent = last ? 'Your last story took '+clock(last.made.took_s)+'.' : '';
-    // Something to read in the meantime: what these recordings say.
-    $('waiting').replaceChildren(...chosen.filter(item => item.transcript).flatMap(item => {
-      const name = node('h2',app.titleOf(item));
-      name.style.setProperty('--part',app.colorOf(item));
-      return [name,node('p',item.transcript,'words')];
-    }));
-    waited.hidden = false; tell.disabled = true; tell.setAttribute('aria-label','Creating your story');
+    $('makingNote').textContent = 'Sending. Keep Spool open.';
+    making.last = last ? ' The last one took '+clock(last.made.took_s)+'.' : '';
+    waited.hidden = false; tell.disabled = true; tell.setAttribute('aria-label','Weaving your story');
     const tick = () => { waited.textContent = clock((now()-began)/1000); };
     tick(); ticking = setInterval(tick,250);
     paint();
@@ -393,24 +364,24 @@ window.spoolStory = app => {
     if ($('stopDialog').open) $('stopDialog').close();
   }
   const trouble = {
-    'Record clear speech in each clip.':'Spool couldn’t hear clear speech in one of these recordings. Take it out, or record it again.',
-    'Keep each spoken passage in the corrected transcript.':'One of your corrections leaves out something that was said. Create the story without your corrections, or put those words back.',
-    'The edit left out a required recording.':'No part of one recording fitted. Turn off “Include every recording”, or choose more detail.',
-    'Use 1–3,000 characters per correction.':'One of your corrections is empty or longer than 3,000 characters. Create the story without your corrections, or change it.'
+    'Record clear speech in each clip.':'One of these notes has no clear speech. Take it out, or record it again.',
+    'Keep each spoken passage in the corrected transcript.':'Your words leave out something that was said. Weave without them, or put those words back.',
+    'The edit left out a required recording.':'One note didn’t fit. In Adjust, turn off “Use every note” or choose more detail.',
+    'Use 1–3,000 characters per correction.':'Your words for one note are empty or too long. Weave without them, or change them.'
   };
   function problem({status,body,retry}) {
     const said = typeof body?.detail === 'string' ? body.detail : '';
-    if (status === 422 || status === 413) return trouble[said] || said || 'Spool couldn’t make a story from these recordings.';
+    if (status === 422 || status === 413) return trouble[said] || said || 'Spool couldn’t weave these notes.';
     if (status === 429) { hold(clamp(retry || 5,1,60)); return ''; }
     if (status === 403) return 'Stories can only be created from Spool’s own address. Open Spool there and try again.';
-    if (status === 400) return trouble[said] || (/^Confirm/.test(said) ? 'Spool needs your permission again. Read the notice, tick the box and try once more.' : said) || 'Spool couldn’t read this request. Check your choices and try again.';
-    if (status === 503) return 'Spool can’t make stories right now. Your recordings, order and settings are still here.';
-    return 'Spool couldn’t make this story. Your recordings, order and settings are still here.';
+    if (status === 400) return trouble[said] || (/^Confirm/.test(said) ? 'Spool needs your permission again. Read the text above, then press the button once more.' : said) || 'Spool couldn’t read this request. Check your choices and try again.';
+    if (status === 503) return 'Spool can’t weave right now. Your notes are safe here.';
+    return 'Spool couldn’t weave this one. Your notes are safe here.';
   }
   // Busy: wait as long as the server asks. Sending again stays a person's decision.
   function hold(seconds) {
     let left = seconds;
-    const say = () => progress(left ? 'Spool is busy with other stories. You can try again in '+left+' s.' : 'You can try again now. Your recordings, order and settings are still here.');
+    const say = () => progress(left ? 'Spool is busy. Try again in '+left+' s.' : 'You can try again now.');
     clearInterval(countdown);
     countdown = setInterval(() => { left--; if (!left) { clearInterval(countdown); countdown = null; } say(); actions(); },1000);
     say();
@@ -419,11 +390,6 @@ window.spoolStory = app => {
   $('without').onclick = () => { $('share').checked = false; submit(); };
   async function submit() {
     if (app.view() !== 'compose' || !ready || sending || countdown || !navigator.onLine) return;
-    if (!$('agree').checked) {
-      progress('Tick the box first, so Spool may send these recordings.');
-      $('agree').focus({preventScroll:true});
-      return $('agree').scrollIntoView({block:'center', behavior:lively() ? 'smooth' : 'instant'});
-    }
     const share = $('share').checked && !$('corrections').hidden, target = Number(form.elements.lengthTarget.value), items = [...chosen];
     const data = new FormData();
     data.set('permission','yes');
@@ -455,13 +421,13 @@ window.spoolStory = app => {
         // The files leave in this order, so each thread fills as its own sound goes.
         let left = part*all;
         rows.forEach((row,i) => { row.sent = clamp(left/sizes[i]); left -= sizes[i]; });
-        if (part >= 1) $('makingNote').textContent = 'Sent. Your story is being made. Keep Spool open.';
+        if (part >= 1) $('makingNote').textContent = 'Weaving.'+making.last+' Keep Spool open.';
         paint();
       });
     } catch {
       if (!sending) return;
       rest();
-      return fail(navigator.onLine ? 'The connection was lost before the story came back. It isn’t sent again unless you choose to.' : 'You’re offline. Your recordings, order and settings are still here.');
+      return fail(navigator.onLine ? 'The connection was lost before the story came back. Nothing is sent again unless you press the button.' : 'You’re offline. Your notes are safe here.');
     }
     if (!sending) return;
     const result = reply.body;
@@ -471,7 +437,7 @@ window.spoolStory = app => {
       if (reply.status === 400) again();
       return;
     }
-    if (!result?.audio_base64 || !(result.duration_s > 0) || !Array.isArray(result.cut_map) || !result.cut_map.length || result.target_s !== target) { rest(); return fail('The story came back incomplete. Your recordings, order and settings are still here.'); }
+    if (!result?.audio_base64 || !(result.duration_s > 0) || !Array.isArray(result.cut_map) || !result.cut_map.length || result.target_s !== target) { rest(); return fail('The story came back incomplete. Your notes are safe here.'); }
     land(result,items,Math.round((now()-began)/1000));
   }
   function fail(text) {
@@ -497,15 +463,14 @@ window.spoolStory = app => {
     if ($('stopDialog').returnValue !== 'stop' || !sending) return;
     const live = request;
     rest(); live?.abort();
-    fail(''); progress('Stopped. Your recordings, order and settings are still here.');
+    fail(''); progress('Stopped. Your notes are safe here.');
   };
-  $('stopMaking').onclick = stop;
 
   // ---- the story arrives. It is saved before anything moves.
   async function land(result,items,took_s) {
     let bytes;
     try { bytes = Uint8Array.from(atob(result.audio_base64),c => c.charCodeAt(0)); }
-    catch { rest(); return fail('The story came back incomplete. Your recordings, order and settings are still here.'); }
+    catch { rest(); return fail('The story came back incomplete. Your notes are safe here.'); }
     const mp3 = new Blob([bytes],{type:'audio/mpeg'}), texts = result.source_transcripts || [];
     const parts = result.cut_map.map((part,cut) => ({start_s:part.start_s, end_s:part.end_s, text:readable(part.text || ''), cut, source:items[part.source] ? part.source : 0,
       color:app.colorOf(items[part.source] || items[0])}));
@@ -525,9 +490,9 @@ window.spoolStory = app => {
       saved = await device.update(saved.id,{segments});
     } catch {}
     await app.reload();
-    if (app.view() !== 'making') { rest(); return app.status('Your story is ready in the journal.'); }
+    if (app.view() !== 'making') { rest(); return app.status('Your story is ready.'); }
     rest();
-    open(app.items().find(item => item.id === saved.id) || saved,true);
+    open(app.items().find(item => item.id === saved.id) || saved,{arriving:true});
   }
   // Loudness fifty times a second.
   async function contour(blob) {
@@ -581,14 +546,17 @@ window.spoolStory = app => {
   }
 
   // ---- the player
-  function open(item,arriving) {
+  function open(item,{arriving = false, from, playing} = {}) {
+    flushWords();
     const segments = item.segments?.length ? item.segments : [{start_s:0, end_s:item.duration, text:item.transcript || ''}], sources = item.made?.sources || [];
     app.silence();
+    app.status('');
     app.story(item);
     const held = app.items();
     hang(sources.map(({id,name,duration,color}) => { const own = held.find(other => other.id === id); return {id, item:own, name:own ? app.titleOf(own) : name, duration, color}; }));
     length = item.duration;
-    segments.forEach((part,i) => {
+    if (item.kind === 'take') cuts = [{row:null, color:app.colorOf(item), u:0, v:length}];
+    else segments.forEach((part,i) => {
       const last = cuts.at(-1), row = sources.length ? rows[part.source] : null;
       if (last && part.cut != null && last.cut === part.cut) { last.v = part.end_s; if (part.to_s != null) last.b = part.to_s; return; }
       cuts.push({cut:part.cut ?? i, row, color:row?.color || app.recolor(part.color) || app.colorOf(item), u:part.start_s, v:part.end_s, a:part.from_s, b:part.to_s});
@@ -598,8 +566,7 @@ window.spoolStory = app => {
     seek.max = length; seek.value = 0; seek.hidden = $('times').hidden = false;
     tell.disabled = false;
     $('at').textContent = clock(0); $('whole').textContent = clock(Math.max(1,Math.round(length)));
-    $('storyTitle').textContent = app.titleOf(item);
-    $('storyMeta').replaceChildren(node('time',app.date(item.created)),...(item.coverage ? [node('span',item.coverage)] : []),...(item.edited ? [node('span','Words edited')] : []));
+    name(item);
     $('storyMenu').replaceChildren(app.menuFor(item));
     const host = $('telling'), fresh = host.cloneNode(false);
     host.replaceWith(fresh);
@@ -611,15 +578,15 @@ window.spoolStory = app => {
       lastRow = row; groups[++group] = [];
       if (!row) return null;
       const head = node('p','','from');
-      head.append(node('b',row.name),node('span',new Date(sources[part.source].created).toLocaleDateString(undefined,{month:'short',day:'numeric'})));
-      head.style.setProperty('--part',row.color);
+      head.append(node('b',row.name));
+      head.style.setProperty('--part',tone(row.color));
       if (row.item) {
         const button = node('button','','original');
         button.type = 'button'; button.dataset.id = row.id;
-        button.append(icon('headset'),node('span','Play original'));
+        button.append(icon('headset')); button.title = 'Play the original'; button.setAttribute('aria-label','Play the original, '+row.name);
         button.onclick = () => original?.row === row ? app.play(row.item) : hear(row,part.from_s ?? 0);
         head.append(button);
-      } else head.append(node('span','Original deleted'));
+      } else head.append(node('span','deleted'));
       groups[group].push(head);
       return head;
     }});
@@ -628,13 +595,15 @@ window.spoolStory = app => {
       const row = sources.length ? rows[data.source] : null;
       if (g < 0 || row !== was) g++;
       was = row; groups[g].push(el);
-      el.style.setProperty('--part',app.recolor(data.color) || app.colorOf(item));
+      el.style.setProperty('--part',tone(app.recolor(data.color) || app.colorOf(item)));
     }
     amend(false);
     app.show('story',$('storyTitle'));
+    if (from?.width && lively()) unwound = {...coilAt(item,from), off:now()};
     face(false);
+    if (playing) app.play(item,deck);
     if (!arriving) return paint();
-    app.status('Story saved on this device.');
+    app.status('Saved.');
     tell.focus({preventScroll:true});
     if (lively()) {
       // Each recording's words arrive with its thread.
@@ -643,14 +612,35 @@ window.spoolStory = app => {
     }
     paint();
   }
+  // The name can be tapped to change it. Under it, only what the picture doesn't show.
+  function name(item) {
+    const button = node('button',app.titleOf(item)), used = item.coverage?.match(/\d+/g) || [];
+    button.type = 'button'; button.title = 'Rename'; button.append(icon('edit'));
+    button.onclick = () => app.rename(app.story());
+    $('storyTitle').replaceChildren(button);
+    $('storyMeta').textContent = [app.given(item) ? app.dayOf(item.created)+' '+app.hourOf(item.created) : item.kind === 'story' ? app.hourOf(item.created) : '', used[0] !== used[1] ? used[0]+' of '+used[1]+' notes used' : '',
+      item.interrupted ? 'cut short' : '', item.edited ? 'words edited' : ''].filter(Boolean).join(', ');
+  }
+  const flushWords = () => { if (words?.editing()) done(); };
   function amend(on) {
     words.edit(on);
-    $('editStory').textContent = on ? 'Done' : 'Edit words';
+    $('story').classList.toggle('correcting',on);
     $('editNote').hidden = !on;
+    $('storyMeta').hidden = on;
+    if (on) { app.silence(); face(false); (words.parts.find(part => !part.el.hidden) || words.parts[0])?.el.focus(); }
   }
-  $('editStory').onclick = () => { amend(!words.editing()); if (words.editing()) { app.silence(); words.parts[0]?.el.focus(); } };
+  // Ends a correction. Says whether there was one.
+  function done() {
+    if (!words?.editing()) return false;
+    document.activeElement?.blur?.();
+    app.flush();
+    amend(false); face(false); name(app.story());
+    return true;
+  }
 
-  return {begin, pick, compose, open, stop, hang, paint, turns:() => app.view() === 'story' && length ? (time ?? 0)/length : 0,
+  return {begin, compose, open, stop, paint, amend, done,
+    // Words that were still on their way when the note was opened.
+    add(parts) { for (const {el} of words.add(parts)) el.style.setProperty('--part',tone(app.colorOf(app.story()))); }, turns:() => app.view() === 'story' && length ? (time ?? 0)/length : 0,
     sending:() => sending, clear() { rows = []; cuts = []; state = 'idle'; words = null; strands.replaceChildren(); seek.hidden = $('times').hidden = true; },
-    rename(item) { if (app.view() === 'story') $('storyTitle').textContent = app.titleOf(item); }};
+    rename:name};
 };

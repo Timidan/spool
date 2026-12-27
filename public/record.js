@@ -2,7 +2,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const device = window.spoolDevice, coast = window.spoolCoast;
-  const {wave, winding, fresh, out, short} = window.spoolThread, {clock, create, joined} = window.spoolWords;
+  const {wind, turnsOf, winding, fresh, path, rope, ease, short} = window.spoolThread, {clock, create, joined} = window.spoolWords;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const lively = () => !reduced.matches && coast.moving();
   const settle = {duration:260, easing:'cubic-bezier(.22,1,.36,1)'};
@@ -13,19 +13,8 @@
   const prompts = ['What do you want to remember?', 'What made you laugh today?',
     'Which sound reminds you of home?', 'What’s something you almost said?',
     'What did you notice on your way home?', 'What are you looking forward to?'];
-  let promptIndex = 0;
-  $('another').onclick = event => {
-    promptIndex = (promptIndex + 1) % prompts.length;
-    $('emptyTitle').textContent = prompts[promptIndex];
-    if (event.detail && !reduced.matches) {
-      $('emptyTitle').animate([{transform:'translateY(7px)',opacity:.25}, {transform:'none',opacity:1}],settle);
-      $('another').querySelector('svg').animate([{transform:'rotate(-190deg)'},{transform:'none'}],settle);
-    }
-  };
-  const hint = $('saveHint').textContent;
   let items = [], busy = true, live = false, started, installPrompt;
-  let view = 'journal', picking = false, selected = [], ordered = false, filter = 'all', current;
-  const opened = new Set();   // entries whose words are unfolded
+  let view = 'journal', picking = false, selected = [], ordered = false, current;
   const date = ms => new Date(ms).toLocaleString(undefined, {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
   function node(tag, text, className) {
     const el = document.createElement(tag);
@@ -108,13 +97,15 @@
   const before = {'#eb6a42':ink[1],'#cd4b80':ink[4]};   // stories saved with the first colours
   const recolor = saved => before[saved] || saved;
   const shade = (saved, color = recolor(saved)) => document.documentElement.dataset.theme === 'dark' ? atNight[ink.indexOf(color)] || color : color;
-  const titleOf = item => {
-    if (item.title) return item.title;
-    if (item.kind === 'story') return new Date(item.created).toLocaleDateString('en',{weekday:'long'}) + ' story';
-    if (!item.rate) return item.name.replace(/\.(wav|webm|m4a|aac|mp3|ogg|flac|mp4)$/i,'');
-    const hour = new Date(item.created).getHours();
-    return (hour < 5 ? 'Late night' : hour < 12 ? 'Morning' : hour < 17 ? 'Afternoon' : 'Evening') + ' note';
-  };
+  // On the sky the colours are a step deeper, so thin thread still stands out.
+  const deep = {'#4475ed':'#2454d6','#c98200':'#a56700','#009885':'#006e60','#9661d8':'#7139bd','#b8439f':'#9a2783'};
+  const dark = () => document.documentElement.dataset.theme === 'dark', tone = color => dark() ? shade(color) : deep[recolor(color)] || color;
+  const hourOf = ms => new Date(ms).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+  const midnight = ms => new Date(ms).setHours(0,0,0,0), ago = ms => Math.round((midnight(Date.now())-midnight(ms))/864e5);
+  const dayOf = ms => ago(ms) < 7 ? new Date(ms).toLocaleDateString(undefined,{weekday:'long'})
+    : new Date(ms).toLocaleDateString(undefined,{month:'short', day:'numeric', year:new Date(ms).getFullYear() === new Date().getFullYear() ? undefined : 'numeric'});
+  const given = item => item.title || (!item.rate && item.kind === 'take' ? item.name.replace(/\.(wav|webm|m4a|aac|mp3|ogg|flac|mp4)$/i,'') : '');
+  const titleOf = item => given(item) || dayOf(item.created)+(item.kind === 'story' ? ' story' : ' '+hourOf(item.created));
   function colorOf(item) {
     if (item.kind === 'story') return ink[0];
     return ink[item.tint ?? parseInt(item.id.slice(0, 6), 16) % ink.length] || ink[0];
@@ -141,24 +132,10 @@
     b.onclick = handler;
     return b;
   }
-  function today() {
-    if (!live) $('heading').textContent = new Date().toLocaleDateString(undefined,
-      {weekday:'long',month:'long',day:'numeric'});
-  }
-  today();
-  $('storage').onclick = event => {
-    event.stopPropagation();
-    const panel = document.querySelector('.tools details');
-    panel.open = true;
-    panel.querySelector('summary').focus();
-    window.scrollTo(0,0);
-  };
-
-  // ---- one sheet of paper, several pages. Going back is one step, by button, key or gesture.
-  const loom = $('loom'), sheet = $('library'), mic = $('record'), entries = $('entries');
-  const paging = () => getComputedStyle(sheet).overflowY === 'auto' ? sheet : document.scrollingElement;
-  const round = () => loom.hidden ? mic : $('tell');
-  let away = !!history.state?.away, skip = 0, kept = 0;
+  // ---- one place, several things to do in it. Going back is one step, by button, key or gesture.
+  const stage = $('capture'), loom = $('loom'), pages = $('library'), mic = $('record'), tell = $('tell'), entries = $('entries'), sky = $('journal');
+  const round = () => mic.hidden ? tell : mic;
+  let away = !!history.state?.away, skip = 0, kept = 0, turnedAt = -1e9;
   history.scrollRestoration = 'manual';
   function sync() {
     const root = view === 'journal' && !picking;
@@ -173,64 +150,67 @@
   });
   function stepBack() {
     if (view === 'live') { if (live) mic.click(); else home(captions.id()); }
-    else if (view === 'compose') show('journal',entries.querySelector(':checked') || $('next'),() => story.pick(chosen()));
+    else if (view === 'compose') show('journal',entries.querySelector('[aria-pressed=true]') || tell,display);
     else if (view === 'making') story.stop();
-    else if (view === 'story') home(current?.id);
+    else if (view === 'story') { if (!story.done()) home(current?.id); }
     else if (picking) { home(); $('weave').focus({preventScroll:true}); }
   }
-  // Turns to a page. The sheet slides, and the round button glides to its new place with its thread.
+  // The camera looks at the shore, up into older notes, or at the open sky behind a page of words.
+  function camera(now) {
+    cord.scene.look(view === 'journal' ? Math.abs(sky.scrollTop)*.9 : view === 'story' ? stage.clientHeight*.36 : 0,now);
+  }
+  sky.addEventListener('scroll',() => { if (view === 'journal') camera(performance.now()-turnedAt > 900); },{passive:true});
   function show(next, focus, change) {
-    const was = document.body.dataset.view, first = document.body.classList.contains('first');
-    const top = sheet.getBoundingClientRect().top, spot = round().getBoundingClientRect();
-    if (was === 'journal') kept = paging().scrollTop;
+    const was = document.body.dataset.view, spot = round().getBoundingClientRect();
+    if (was === 'journal' || was === 'pick') kept = sky.scrollTop;
     closeMore();
     view = next;
     if (next === 'live' || next === 'story') { picking = ordered = false; selected = []; }
     change?.();
-    const name = view === 'journal' && picking ? 'pick' : view, bare = name === 'journal' && !items.length, turned = name !== was;
-    if (turned) silence();
+    const name = view === 'journal' && picking ? 'pick' : view, turned = name !== was;
+    if (turned) { silence(); turnedAt = performance.now(); }
     document.body.dataset.view = name;
-    document.body.classList.toggle('first',bare);
-    if (bare) $('heading').before($('empty')); else entries.after($('empty'));
-    for (const page of sheet.querySelectorAll('.view')) page.hidden = page.id !== view;
-    loom.hidden = name === 'journal' || name === 'live';
-    document.querySelector('.transport').hidden = !loom.hidden;
-    if (turned) paging().scrollTop = name === 'journal' ? kept : 0;
+    document.body.classList.toggle('first',name === 'journal' && !items.length);
+    for (const page of pages.querySelectorAll('.view')) page.hidden = page.id !== view;
+    loom.hidden = !['compose','making','story'].includes(name);
+    mic.hidden = name !== 'journal' && name !== 'live';
+    tell.hidden = !mic.hidden;
+    $('backWord').textContent = name === 'pick' || name === 'making' ? 'Cancel' : 'Back';
+    if (turned) $(view).scrollTop = view === 'journal' ? kept : 0;
     controls();
+    place();
     repaint();
     story.paint();
     focus?.focus({preventScroll:true});
     sync();
-    if (lively() && (turned || bare !== first)) {
-      const shift = Math.max(-sheet.getBoundingClientRect().top,top-sheet.getBoundingClientRect().top), at = round().getBoundingClientRect();
-      if (shift) sheet.animate([{transform:`translateY(${shift}px)`},{transform:'none'}],glide);
-      if (turned) $(view).animate([{opacity:0},{opacity:1}],{duration:240, easing:'ease-out'});
-      if (spot.width && at.width) round().animate([{transform:`translate(${spot.left+spot.width/2-at.left-at.width/2}px,${spot.top+spot.height/2-at.top-at.height/2}px) scale(${spot.width/at.width})`},{transform:'none'}],glide);
+    camera(!turned);
+    if (lively() && turned) {
+      const at = round().getBoundingClientRect();
+      if (view !== 'journal' || was !== 'pick') $(view).animate([{opacity:0},{opacity:1}],{duration:260, easing:'ease-out'});
+      if (spot.width && at.width && (Math.abs(spot.left-at.left) > 1 || Math.abs(spot.top-at.top) > 1)) round().animate([{transform:`translate(${spot.left+spot.width/2-at.left-at.width/2}px,${spot.top+spot.height/2-at.top-at.height/2}px) scale(${spot.width/at.width})`},{transform:'none'}],glide);
+      if (mic.hidden !== (was !== 'journal' && was !== 'live')) round().querySelector('.icon:not(.stop)')?.animate([{transform:'rotate(-40deg) scale(.5)',opacity:0},{transform:'none',opacity:1}],settle);
     }
     cord.draw();
   }
   const rowOf = id => id && [...entries.children].find(li => li.dataset.id === id);
-  // Back to the journal, at entry `id`. `page` is the text that becomes that entry's words.
-  function home(id, page) {
-    const from = page?.getBoundingClientRect();
-    if (page) opened.add(id);
+  // Back among the notes, at note `id`.
+  function home(id) {
+    if (view === 'story') status('');
     picking = ordered = false; selected = [];
     show('journal',null,display);
     story.clear();
+    catchUp();
     const li = rowOf(id);
     if (!li) return;
-    li.scrollIntoView({block:'nearest'});
-    (li.querySelector('.opener') || li.querySelector('.play')).focus({preventScroll:true});
-    const text = li.querySelector('.words');
-    if (!from || !text || !lively()) return;
-    const to = text.getBoundingClientRect();
-    text.animate([{transform:`translate(${from.left-to.left}px,${from.top-to.top}px)`},{transform:'none'}],glide);
+    if (li.at.y > sky.clientHeight*.5) li.scrollIntoView({block:'center'});
+    li.querySelector('.coil').focus({preventScroll:true});
   }
   document.addEventListener('keydown', event => {
     if (document.querySelector('dialog[open]')) return;
     if (event.key === 'Escape') {
       if (moreOpen) { moreOpen.querySelector('button').focus(); closeMore(); }
       else if (view === 'journal' && !$('find').hidden) $('endSearch').click();
+      else if (view === 'journal' && !picking && sky.scrollTop) sky.scrollTo({top:0, behavior:lively() ? 'smooth' : 'instant'});
       else if (view !== 'live') stepBack();
     }
     if (event.code === 'Space' && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey &&
@@ -242,64 +222,58 @@
 
   const chosen = () => selected.map(id => items.find(item => item.id === id)).filter(Boolean);
   function controls() {
-    const locked = busy || live;
+    const locked = busy || live, name = document.body.dataset.view;
     mic.disabled = busy;
     $('recordText').textContent = live ? 'Stop and save' : 'Record';
     mic.title = live ? 'Stop and save' : 'Record up to 90 seconds';
-    $('import').disabled = locked;
-    $('weave').hidden = picking || !items.some(item => item.kind === 'take');
-    $('weave').disabled = locked;
+    $('import').disabled = $('weave').disabled = locked;
+    $('weave').hidden = !items.some(item => item.kind === 'take');
+    $('searchButton').hidden = !items.length;
     entries.inert = locked;
-    document.querySelector('#journal > .bar').hidden = picking;
-    $('filters').hidden = picking || !items.length;
-    $('filters').inert = locked;
-    $('selectionBar').hidden = !picking;
-    $('next').disabled = locked || !selected.length;
-    const duration = chosen().reduce((sum,item) => sum + item.duration, 0);
-    $('selection').textContent = picking ? selected.length + ' chosen, ' + clock(Math.round(duration)) : '';
-    for (const box of entries.querySelectorAll('[type=checkbox]')) {
-      box.checked = selected.includes(box.value);
-      box.disabled = !box.checked && selected.length >= 3;
+    $('ask').hidden = !picking || view !== 'journal';
+    $('ask').textContent = !selected.length ? 'Tap up to three notes' : selected.length === 1 ? '1 note' : selected.length+' notes';
+    if (picking && name === 'pick') {
+      tell.disabled = locked || !selected.length;
+      tell.replaceChildren($('waited') || '',icon('weave'));
+      tell.title = 'Weave these notes'; tell.setAttribute('aria-label',tell.title);
+    }
+    for (const li of entries.children) if (picking) {
+      const on = selected.includes(li.dataset.id);
+      li.querySelector('.coil').setAttribute('aria-pressed',String(on));
     }
   }
   function pick(id) {
     story.begin();
     picking = true; ordered = false; selected = id ? [id] : [];
-    filter = 'all';
     endSearch();
     show('journal',null,display);
-    story.pick(chosen());
-    entries.querySelector('[type=checkbox]:checked, [type=checkbox]')?.focus({preventScroll:true});
+    (rowOf(id) || [...entries.children].find(li => !li.inert))?.querySelector('.coil').focus({preventScroll:true});
   }
+  function toggle(item) {
+    if (selected.includes(item.id)) selected = selected.filter(id => id !== item.id);
+    else if (selected.length < 3) selected.push(item.id);
+    else return status('Three notes at most.');
+    // Oldest first, until someone puts them in an order of their own.
+    if (!ordered) selected = items.filter(({id}) => selected.includes(id)).reverse().map(({id}) => id);
+    controls();
+    cord.draw();
+  }
+  const next = () => { if (!busy && !live && selected.length) story.compose(chosen()); };
   $('weave').onclick = () => pick();
-  $('next').onclick = () => { if (!busy && !live && selected.length) story.compose(chosen()); };
-  document.addEventListener('click',event => { if (event.target.closest('.back')) stepBack(); });
-  $('filters').onclick = event => {
-    const tab = event.target.closest('[data-kind]');
-    if (!tab || tab.dataset.kind === filter) return;
-    const from = document.querySelector('.tabs [aria-pressed=true]').getBoundingClientRect();
-    filter = tab.dataset.kind;
-    display();
-    if (event.detail && !reduced.matches && 'pseudoElement' in KeyframeEffect.prototype) {
-      const to = tab.getBoundingClientRect();
-      tab.animate([{transform:'translateX(' + (from.left - to.left) + 'px) scaleX(' + from.width/to.width + ')'},
-        {transform:'none'}], {...settle, pseudoElement:'::after'});
-    }
-  };
+  document.addEventListener('click',event => { if (event.target.closest('.back')) { story.done(); stepBack(); } });
   function endSearch() {
     $('query').value = '';
     $('find').hidden = true;
     $('searchButton').setAttribute('aria-expanded','false');
   }
   $('searchButton').onclick = () => {
-    if (!$('find').hidden) return $('endSearch').click();
     $('find').hidden = false;
     $('searchButton').setAttribute('aria-expanded','true');
     $('query').focus();
   };
-  $('query').oninput = () => display();
+  $('query').oninput = () => { sky.scrollTop = 0; display(); };
   $('endSearch').onclick = () => { endSearch(); display(); $('searchButton').focus(); };
-  $('showAll').onclick = () => { filter = 'all'; $('endSearch').click(); };
+  $('privacy').onclick = () => $('privacySheet').showModal();
 
   // Decoded one at a time, and only for what is on screen. The samples never leave the device.
   const waves = new Map();
@@ -324,32 +298,77 @@
   },{rootMargin:'180px'});
   function watch(id, done) { if (!waves.has(id)) decode(id).then(done); }
 
-  // Every recording is one length of thread; a story keeps the colour of each note it came from.
-  let arrived;
-  function drawWave(canvas, item, position) {
-    const w = canvas.clientWidth, h = canvas.clientHeight, samples = waves.get(item.id);
-    if (!w) return;
-    const pen = fresh(canvas), accent = shade(colorOf(item));
-    const base = {y:h/2, h:h-4, line:2.6, pitch:5.4};
-    if (!samples) return wave(pen,[0,0],{...base, x:2, w:w-4, color:accent, alpha:.4});
-    const paint = to => wave(pen,samples,{...base, x:2, w:(w-4)*to, to,
-      color:s => shade(item.segments?.find(part => part.end_s > s*item.duration)?.color) || accent,
-      alpha:s => position && s > position ? .32 : 1});
-    if (arrived !== item.id || !lively()) return paint(1);
-    // A recording that has just been saved runs in from the left.
-    arrived = null;
-    const from = performance.now();
-    (function run(now) {
-      const t = out((now-from)/900);
-      if (!canvas.isConnected) return;
-      fresh(canvas); paint(Math.max(.01,t));
-      if (t < 1) requestAnimationFrame(run);
-    })(from);
+  // Every note is one length of thread, wound up; a story keeps the colour of each note it came from.
+  const tint = (item, plain = tone(colorOf(item))) => s => { const from = item.segments?.find(part => part.color && part.end_s > s*item.duration); return from ? tone(from.color) : plain; };
+  const wound = (size,item) => ({x:size/2, y:size/2, r:size*.215, gap:size*.062, amp:size*.036, line:size > 130 ? 2.7 : 2.4, turns:turnsOf(item.duration), color:tint(item)});
+  function drawCoil(canvas, item) {
+    const size = canvas.clientWidth;
+    if (!size) return;
+    const pen = fresh(canvas), at = wound(size,item);
+    pen.fillStyle = item.kind === 'story' ? getComputedStyle(canvas).color : tone(colorOf(item));
+    pen.beginPath(); pen.arc(size/2,size/2,size*.155,0,Math.PI*2); pen.fill();
+    wind(pen,waves.get(item.id) || [0,0],at);
   }
   const repaint = () => { for (const canvas of entries.querySelectorAll('canvas')) canvas.paint(); };
-  addEventListener('resize',repaint);
+  addEventListener('resize',() => { place(); repaint(); camera(true); });
   new MutationObserver(repaint)
     .observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+
+  // Notes hang in the sky from the newest, just over the sea, up to the oldest. None of them line up.
+  let ground = 0;
+  function place() {
+    const W = entries.clientWidth, H = sky.clientHeight;
+    if (!W || view !== 'journal') return;
+    const wide = W >= 700, rows = [...entries.children], larger = parseFloat(getComputedStyle(document.documentElement).fontSize)/16-1, step = (wide ? 240 : 178)+larger*48+(document.body.classList.contains('finding') ? 46 : 0), cols = wide ? Math.max(3,Math.min(rows.length > 8 ? 5 : 4,Math.floor(W/230))) : 2;
+    const across = wide ? Math.min(W-80,cols*280) : Math.min(W-12,430);
+    const margin = entries.getBoundingClientRect().left;
+    rows.forEach((li,i) => {
+      const seed = (parseInt(li.dataset.id.slice(4,8),16)||0)/65535-.5, row = Math.floor(i/cols), along = i%cols, col = row%2 && wide ? cols-1-along : along;
+      const half = li.offsetWidth/2, x = Math.max(half,Math.min(W-half,(W-across)/2+across*(col+.5)/cols+seed*(wide ? 54 : Math.max(10,across/cols-134))));
+      const y = wide ? row*step+Math.sin(col*1.9+row*.5)*46+46+seed*16 : i*step/2+seed*16+8;
+      li.at = {x:margin+x,y};
+      li.style.left = x+'px'; li.style.bottom = y+'px';
+    });
+    entries.style.height = Math.max(0,...rows.map(li => li.at.y))+(wide ? 190 : 176)+'px';
+    ground = H-parseFloat(getComputedStyle(sky).paddingBottom);
+  }
+  // Behind the notes: the thread they hang on, and in choosing, a thread from each chosen note to the button.
+  let veil = 0;
+  const ties = new Map();
+  function lines(pen, t, at) {
+    const here = view === 'journal' && !live, moving = lively(), rise = Math.abs(sky.scrollTop);
+    veil = moving ? veil+((here ? 1 : 0)-veil)*.14 : here ? 1 : 0;
+    if (!entries.clientWidth || veil < .02) return;
+    const coil = entries.querySelector('.coil canvas')?.offsetWidth/2 || 0, label = li => li.at.name ??= li.offsetHeight-li.querySelector('canvas').offsetTop-coil;
+    const spot = li => [li.at.x,ground+rise-li.at.y-label(li)], rows = [...entries.children].filter(li => li.at), seen = rows.map(spot);
+    const first = seen.findIndex(([,y]) => y < innerHeight+240), last = seen.findLastIndex(([,y]) => y > -240);
+    const through = seen.slice(Math.max(0,first),last+1);
+    if (through.length > 1) {
+      // It ends where the notes fade, under the bar and over the button.
+      const top = parseFloat(getComputedStyle(sky).paddingTop);
+      pen.save(); pen.beginPath(); pen.rect(0,top,innerWidth,at ? at.cy-at.r-24-top : innerHeight); pen.clip();
+      pen.globalAlpha = veil*(picking ? .1 : .2);
+      rope(pen,path(through,6),{line:2, color:getComputedStyle(stage).color, offset:s => moving ? Math.sin(s*through.length*2.1-t*1.1)*5 : 0});
+      pen.restore();
+    }
+    for (const id of selected) if (!ties.has(id)) ties.set(id,{k:moving ? 0 : 1});
+    // Side by side in the order they hang, so no two cross on the way down.
+    const order = [...ties.keys()].sort((a,b) => (rowOf(a)?.at?.x ?? 0)-(rowOf(b)?.at?.x ?? 0));
+    for (const [id,tie] of ties) {
+      const on = picking && selected.includes(id), li = rowOf(id), place = order.indexOf(id);
+      tie.k = moving ? tie.k+((on ? 1 : 0)-tie.k)*.13 : on ? 1 : 0;
+      tie.at = moving ? (tie.at ?? place)+(place-(tie.at ?? place))*.2 : place;
+      if (!li?.at || !on && tie.k < .02) { ties.delete(id); continue; }
+      if (!at) continue;
+      const [x,y] = spot(li), item = items.find(item => item.id === id), R = at.r+at.gap*(2.3+tie.at), k = ease(tie.k);
+      const color = tone(colorOf(item)), side = Math.sign(x-at.cx) || 1, lane = at.cx+(tie.at-(order.length-1)/2)*7, drop = at.cy-y, near = stage.clientWidth < 700;
+      // They leave their notes on the inner side, meet in the middle and run down to the button together.
+      const bow = path([[x-side*coil*.62,y+coil*.12],[(x+lane*2)/3,y+(near ? coil*.35 : drop*.14)],[lane,y+(near ? coil*1.1 : drop*.42)],[lane,at.cy-R*1.7],[at.cx+side*R*.8,at.cy-R*.6],[at.cx+side*R,at.cy]],6);
+      rope(pen,bow,{shown:Math.min(1,k*1.6), line:2.6, color, offset:s => moving ? Math.sin(s*7-t*1.7+x)*4*Math.sin(s*Math.PI) : 0});
+      pen.strokeStyle = color; pen.lineWidth = 2.6; pen.beginPath();
+      pen.arc(at.cx,at.cy,R,side > 0 ? 0 : Math.PI,(side > 0 ? 0 : Math.PI)+side*Math.PI*2*Math.max(0,k*1.6-.6),side < 0); pen.stroke();
+    }
+  }
 
   // ---- playing. `li` is whatever shows it: a journal row, or the story's own player.
   let player, playbackId, activeRow, moreOpen;
@@ -381,7 +400,7 @@
         audio.onpause = () => li.setPlaying(false);
         audio.ontimeupdate = () => li.updatePlayer(audio.currentTime);
         audio.onended = () => { silence(); li.ended?.(); };
-        audio.onerror = () => status('Could not play this entry. Try exporting a copy.', true);
+        audio.onerror = () => status('This note won’t play. Try exporting it.', true);
         li.append(audio);
       } else if (!player) return;
       if (at != null) player.currentTime = at;
@@ -389,73 +408,9 @@
       await player.play();
     } catch (error) {
       if (!player && playbackId === item.id) playbackId = null;
-      if (error.name !== 'AbortError') status('Could not play this entry. Try exporting a copy.', true);
+      if (error.name !== 'AbortError') status('This note won’t play. Try exporting it.', true);
     }
   }
-  function playerControls(item, li) {
-    const playButton = action('Play ' + titleOf(item),'play','play',() => play(item, li));
-    const track = node('div','','track'), picture = node('canvas'), seek = node('input');
-    picture.dataset.id = item.id;
-    seek.type = 'range';
-    seek.min = 0;
-    seek.max = item.duration;
-    seek.step = '0.05';
-    seek.value = 0;
-    seek.setAttribute('aria-label','Seek in ' + titleOf(item));
-    const length = clock(Math.max(1,Math.round(item.duration)));
-    const elapsed = node('span',length,'duration');
-    picture.paint = () => drawWave(picture, item, seek.valueAsNumber / item.duration);
-    peaks.observe(picture);
-    const preview = node('span','','seekPreview');
-    preview.setAttribute('aria-hidden','true');
-    track.append(picture, seek, preview);
-    seek.onpointermove = event => {
-      const ratio = Math.max(0, Math.min(1,event.offsetX / seek.offsetWidth));
-      preview.textContent = clock(ratio * item.duration);
-      preview.style.left = ratio*100 + '%';
-    };
-    seek.onpointerleave = () => { preview.textContent = ''; };
-    function moveHead(t) {
-      track.style.setProperty('--head', Math.min(1,t/item.duration)*(track.offsetWidth-2) + 'px');
-    }
-    function update(t) {
-      seek.value = t;
-      moveHead(t);
-      seek.setAttribute('aria-valuetext',clock(t) + ' of ' + length);
-      elapsed.textContent = t > 0 || li.classList.contains('playing') ? clock(t) : length;
-      picture.paint();
-      li.words?.at(playbackId === item.id ? t : null);
-    }
-    let dragging = false;
-    seek.oninput = () => { dragging = true; update(seek.valueAsNumber); };
-    seek.onchange = () => {
-      dragging = false;
-      if (player && playbackId === item.id) player.currentTime = seek.valueAsNumber;
-      else play(item,li,seek.valueAsNumber);
-    };
-    seek.onpointercancel = () => { dragging = false; };
-    li.updatePlayer = t => { if (!dragging) update(t); };
-    let frame;
-    function advance() {
-      if (!sounding() || playbackId !== item.id) return;
-      if (!dragging) moveHead(player.currentTime);
-      frame = requestAnimationFrame(advance);
-    }
-    li.setPlaying = playing => {
-      cancelAnimationFrame(frame);
-      if (playing && !reduced.matches) advance();
-      li.classList.toggle('playing',playing);
-      playButton.replaceChildren(icon(playing ? 'pause' : 'play'));
-      playButton.setAttribute('aria-label',(playing ? 'Pause ' : 'Play ') + titleOf(item));
-      playButton.title = playing ? 'Pause' : 'Play';
-    };
-    li.resetPlayer = () => {
-      li.setPlaying(false);
-      update(0);
-    };
-    return [playButton,track,elapsed];
-  }
-
   // ---- what can be done with an entry
   function offer(blob, name) {
     const a = node('a');
@@ -470,7 +425,7 @@
       const ext = item.kind === 'story' ? '.mp3' : item.rate ? '.wav' : item.name.match(/\.[^.]+$/)?.[0] || '';
       const name = item.title || item.name;
       offer(blob, name.toLowerCase().endsWith(ext.toLowerCase()) ? name : name + ext);
-    } catch { status('This entry could not be exported. Reopen the journal and try again.', true); }
+    } catch { status('This note couldn’t be exported. Reopen Spool and try again.', true); }
   }
   function exportWords(item) {
     offer(new Blob([titleOf(item)+'\n'+date(item.created)+'\n\n'+item.transcript+'\n'],{type:'text/plain'}), titleOf(item)+'.txt');
@@ -486,8 +441,8 @@
         clearTimeout(waiting.get(item.id)?.timer); waiting.delete(item.id);
         await reload();
         if (view === 'story') home();
-        status('Deleted from this device.');
-      } catch { status('Could not remove this entry. Reopen the journal and try again.', true); }
+        status('Deleted.');
+      } catch { status('This note couldn’t be deleted. Reopen Spool and try again.', true); }
     };
     modal.showModal();
   }
@@ -500,7 +455,7 @@
       event.preventDefault();
       const title = $('title').value.trim();
       if (!title) {
-        $('title').setCustomValidity('Enter a title.');
+        $('title').setCustomValidity('Enter a name.');
         return $('title').reportValidity();
       }
       try {
@@ -508,7 +463,7 @@
         modal.close();
         await reload();
         if (view === 'story') story.rename(current);
-      } catch { modal.close(); status('Could not rename this entry. Check device storage.',true); }
+      } catch { modal.close(); status('The name couldn’t be saved. Free up space on this device and try again.',true); }
     };
     modal.showModal();
     $('title').select();
@@ -521,183 +476,102 @@
   }
   document.addEventListener('click',e => { if (!moreOpen?.contains(e.target)) closeMore(); });
   document.addEventListener('focusin',e => { if (!moreOpen?.contains(e.target)) closeMore(); });
-  function menuFor(item) {
-    const root = node('div','','more');
-    const menu = node('div','','menu');
-    menu.hidden = true;
-    const button = action('Options for ' + titleOf(item),'more','options',() => {
+  function popup(root) {
+    const button = root.querySelector('.options'), menu = root.querySelector('.menu');
+    button.onclick = () => {
       const show = menu.hidden;
       closeMore();
-      if (show) {
-        button.setAttribute('aria-expanded','true');
-        menu.hidden = false;
-        moreOpen = root;
-        root.classList.toggle('up',menu.getBoundingClientRect().bottom > innerHeight - 12 &&
-          button.getBoundingClientRect().top > menu.offsetHeight + 8);
-      }
-    });
+      if (!show) return;
+      button.setAttribute('aria-expanded','true');
+      menu.hidden = false;
+      moreOpen = root;
+    };
+    return root;
+  }
+  popup($('things'));
+  $('things').querySelector('.menu').addEventListener('click',event => { if (event.target.closest('#import,#install,#privacy')) closeMore(); });
+  function menuFor(item) {
+    const root = node('div','','more up'), menu = node('div','','menu'), button = action('More for '+titleOf(item),'more','options aid');
+    menu.hidden = true;
+    button.append(node('span','More'));
     button.setAttribute('aria-expanded','false');
     function add(label, glyph, handler) {
       const b = action(label,glyph,glyph,() => { closeMore(); button.focus(); flush(); handler(items.find(({id}) => id === item.id) || item); });
       b.append(label);
       menu.append(b);
     }
-    add('Rename','edit',rename);
-    if (item.kind === 'take') add('Weave into story','weave',({id}) => pick(id));
-    add('Export audio','install',exportAudio);
+    if (item.transcript || item.edited) add('Edit words','edit',() => story.amend(true));
+    if (item.kind === 'take') add('Weave','weave',({id}) => pick(id));
+    add('Export sound','install',exportAudio);
     if (item.transcript) add('Export words','text',exportWords);
     add('Delete','trash',confirmDelete);
     root.append(button,menu);
-    return root;
+    return popup(root);
   }
 
-  // ---- the journal
-  function describe(item) {
-    const out = [], stamp = node('time',date(item.created));
-    if (item.kind === 'story') {
-      const kind = node('span','','kind');
-      kind.append(icon('weave'),'Story');
-      out.push(kind);
-    }
-    stamp.dateTime = new Date(item.created).toISOString();
-    out.push(stamp);
-    if (item.interrupted) out.push(node('span','Interrupted'));
-    if (item.coverage) out.push(node('span',item.coverage,'coverage'));
-    if (item.edited) out.push(node('span','Words edited'));
-    return out;
-  }
+  // ---- the notes
   function gist(item, term) {
-    const p = node('p','','excerpt'), text = item.transcript || 'No words', at = term ? text.toLocaleLowerCase().indexOf(term) : -1;
-    const from = at < 60 ? 0 : text.lastIndexOf(' ',at-40)+1;
+    const p = node('span','','gist'), text = item.transcript, at = term ? text.toLocaleLowerCase().indexOf(term) : -1;
+    const from = at < 24 ? 0 : text.lastIndexOf(' ',at-14)+1;
     if (at < 0) p.textContent = text;
     else p.append((from ? '…' : '')+text.slice(from,at),node('mark',text.slice(at,at+term.length)),text.slice(at+term.length));
     return p;
   }
-  // The words of a recording: two lines of them, or all of them to read, tap and correct.
-  function reading(item, li) {
-    const wrap = node('div','','reading'), term = $('query').value.toLocaleLowerCase().trim();
-    if (item.kind === 'story' || picking) {
-      const text = gist(item,term);
-      if (!picking) text.onclick = () => { if (getSelection().isCollapsed) story.open(item); };
-      wrap.append(text);
-      return wrap;
-    }
-    const fold = action('','down','expand',toggle);
-    let text;
-    function toggle(event) {
-      const height = wrap.offsetHeight;
-      if (opened.has(item.id)) opened.delete(item.id); else opened.add(item.id);
-      fill();
-      if (!reduced.matches && event.detail) wrap.animate([{height:height+'px'},{height:wrap.offsetHeight+'px'}],settle);
-    }
-    function amend(on, button, says) {
-      if (on) silence();
-      text.edit(on);
-      li.classList.toggle('editing',on);
-      button.textContent = on ? 'Done' : 'Edit words';
-      says.hidden = !on;
-      if (on) return text.parts.find(part => !part.el.hidden)?.el.focus();
-      flush();
-      li.querySelector('.meta').replaceChildren(...describe(item));
-      if (late) { late = false; reload(); }
-    }
-    function fill() {
-      const open = opened.has(item.id), says = open ? 'Close the words' : 'Read the words';
-      fold.setAttribute('aria-expanded',String(open));
-      fold.setAttribute('aria-label',says);
-      fold.title = says;
-      wrap.classList.toggle('open',open);
-      li.classList.remove('editing');
-      text = li.words = null;
-      if (!open) {
-        const short = gist(item,term);
-        short.onclick = event => { if (getSelection().isCollapsed) toggle(event); };
-        return wrap.replaceChildren(short,fold);
-      }
-      const page = node('div','','words'), foot = node('div','','amend'), button = node('button','Edit words'), note = node('p','Only the words change. The recording stays as it was said.','soft');
-      page.style.setProperty('--part',colorOf(item));
-      text = li.words = create(page,{onseek:part => play(item,li,part.start_s), onedit:() => save(item,text)});
-      text.add(item.segments?.length ? item.segments.map(part => ({...part})) : [{text:item.transcript || ''}]);
-      button.type = 'button';
-      button.onclick = () => amend(!text.editing(),button,note);
-      note.hidden = true;
-      foot.append(button,note,fold);
-      wrap.replaceChildren(page,foot);
-      if (playbackId === item.id) text.at(time());
-    }
-    fill();
-    return wrap;
-  }
-  function entry(item) {
-    const li = node('li','','entry');
+  function entry(item, i, all) {
+    const li = node('li','','entry'), coil = node('button','','coil'), picture = node('canvas'), term = $('query').value.toLocaleLowerCase().trim();
     li.dataset.id = item.id;
-    li.style.setProperty('--entry-color',colorOf(item));
-    const [playButton,track,duration] = playerControls(item,li);
-    const info = node('div','','info'), title = node('h2'), meta = node('div','','meta');
-    if (item.kind === 'story' && !picking) {
-      const open = node('button',titleOf(item),'opener');
-      open.type = 'button';
-      open.onclick = () => story.open(item);
-      title.append(open);
-    } else title.textContent = titleOf(item);
-    meta.append(...describe(item));
-    info.append(title,meta);
-    li.append(playButton,info,track,duration);
-    if (picking) {
-      const mark = node('label','','choose'), box = node('input');
-      box.type = 'checkbox';
-      box.value = item.id;
-      box.setAttribute('aria-label', 'Include ' + titleOf(item));
-      box.onchange = () => {
-        if (box.checked) selected.push(item.id); else unpick(item.id);
-        // Oldest first, until someone puts them in an order of their own.
-        if (!ordered) selected = items.filter(({id}) => selected.includes(id)).reverse().map(({id}) => id);
-        story.pick(chosen(),track.firstElementChild);
-        controls();
-      };
-      mark.append(box);
-      li.append(mark);
-      li.onclick = e => { if (!e.target.closest('button, label, input, .track')) box.click(); };
-    } else li.append(menuFor(item));
-    if (item.transcript || item.edited) li.append(reading(item,li));
+    coil.type = 'button';
+    picture.dataset.id = item.id;
+    picture.style.setProperty('--slack',.215+.062*turnsOf(item.duration)+.05);
+    picture.paint = () => drawCoil(picture,item);
+    peaks.observe(picture);
+    coil.append(picture,icon(picking ? 'check' : 'play'),node('b',given(item) || (item.kind === 'story' ? titleOf(item) : hourOf(item.created))),
+      node('span',(item.kind === 'story' ? ', story, ' : ', ')+clock(Math.max(1,Math.round(item.duration)))+', '+date(item.created),'sr-only'));
+    if (item.transcript) coil.append(gist(item,term));
+    // Dates appear once, on the first note of each day.
+    if (!i || midnight(all[i-1].created) !== midnight(item.created)) li.append(node('time',['Today','Yesterday'][ago(item.created)] || dayOf(item.created)));
+    li.append(coil);
+    if (picking && item.kind === 'story') li.inert = true;
+    coil.onclick = () => picking ? toggle(item) : story.open(item,{from:picture.getBoundingClientRect(), playing:true});
     return li;
   }
-  function unpick(id) { selected = selected.filter(other => other !== id); controls(); }
 
   function display() {
     closeMore();
     flush();
-    if (activeRow instanceof Node) silence();
     peaks.disconnect();
     const term = $('query').value.toLocaleLowerCase().trim();
-    const matches = items.filter(item => (picking ? item.kind === 'take' : filter === 'all' || filter === item.kind)
-      && (!term || [titleOf(item),item.transcript].some(v => v?.toLocaleLowerCase().includes(term))));
-    for (const tab of document.querySelectorAll('[data-kind]')) {
-      tab.setAttribute('aria-pressed',String(tab.dataset.kind === filter));
-    }
-    const moving = lively() && entries.childElementCount && document.activeElement !== $('query');
-    const previous = moving && new Map([...entries.children].map(row => [row.dataset.id, row.getBoundingClientRect().top]));
+    const matches = items.filter(item => !term || [titleOf(item),item.transcript].some(v => v?.toLocaleLowerCase().includes(term)));
+    const moving = lively() && entries.childElementCount && view === 'journal';
+    const previous = moving && new Map([...entries.children].map(li => [li.dataset.id, li.at]));
+    document.body.classList.toggle('finding',!!term);
     entries.replaceChildren(...matches.map(entry));
     $('empty').hidden = matches.length > 0;
-    $('showAll').hidden = !items.length;
-    $('another').hidden = !!items.length;
-    $('emptyTitle').textContent = !items.length ? prompts[promptIndex] :
-      term ? 'No matching entries' : filter === 'story' ? 'No stories yet' : 'No recordings yet';
-    $('emptyCopy').textContent = !items.length ? 'Tap the mic to record up to 90 seconds.' :
-      term ? 'Try another title, or a few words you remember saying.' :
-      filter === 'story' ? 'Choose up to three recordings to weave your first story.' : 'Tap the microphone to record.';
+    $('emptyTitle').textContent = items.length ? 'Nothing found' : prompts[new Date().getDate()%prompts.length];
+    $('emptyCopy').textContent = items.length ? '' : 'Tap and talk.';
     controls();
+    place();
     repaint();
-    if (moving) {
-      for (const row of entries.children) {
-        const {top,bottom} = row.getBoundingClientRect();
-        if (top > innerHeight) break;
-        if (bottom < 0) continue;
-        const delta = (previous.get(row.dataset.id) ?? top-14) - top;
-        if (delta) row.animate([{transform:'translateY(' + Math.min(42,Math.max(-42,delta)) + 'px)',opacity:.5},
-          {transform:'none',opacity:1}], settle);
-      }
+    if (moving) for (const li of entries.children) {
+      const was = previous.get(li.dataset.id);
+      if (li.dataset.id === arrived || !li.at || li.at.y > sky.clientHeight*2) continue;
+      if (!was) li.animate([{opacity:0},{opacity:1}],settle);
+      else if (was.x !== li.at.x || was.y !== li.at.y) li.animate([{transform:`translate(calc(-50% + ${was.x-li.at.x}px),${li.at.y-was.y}px)`},{transform:'translate(-50%,0)'}],{duration:560, easing:'cubic-bezier(.3,.05,.15,1)'});
     }
+  }
+  // A recording that has just been saved leaves the button wound up, and rises to its place.
+  let arrived;
+  function arrive() {
+    const li = rowOf(arrived);
+    arrived = null;
+    if (!li || !lively() || view !== 'journal') return;
+    const from = mic.getBoundingClientRect(), pic = li.querySelector('canvas'), to = pic.getBoundingClientRect();
+    if (!to.width) return;
+    const dx = from.left+from.width/2-to.left-to.width/2, dy = from.top+from.height/2-to.top-to.height/2, time = {duration:900, easing:'cubic-bezier(.3,0,.12,1)'};
+    li.animate([{translate:`0 ${dy}px`},{translate:'0 0'}],time);
+    li.animate([{transform:`translate(calc(-50% + ${dx}px),0)`},{transform:'translate(-50%,0)'}],{...time, easing:'cubic-bezier(.5,0,.2,1)'});
+    pic.animate([{transform:'rotate(-540deg) scale(1.05)'},{transform:'none'}],time);
+    li.querySelector('b').animate([{opacity:0},{opacity:0, offset:.7},{opacity:1}],time);
   }
   async function reload() {
     items = await device.list();
@@ -707,43 +581,43 @@
     if (current) current = items.find(item => item.id === current.id) || current;
     show(view,null,display);
   }
-  // Words that arrive after a recording has ended change only the words of that row.
+  // Words that arrive after a recording has ended.
   async function renew(id) {
-    const now = (await device.list()).find(item => item.id === id), item = items.find(item => item.id === id), li = rowOf(id);
-    if (!now || !item) return;
-    Object.assign(item,now);
-    if (!li || li.classList.contains('editing')) return;
-    li.querySelector('.reading')?.remove();
-    if (item.transcript || item.edited) li.append(reading(item,li));
+    const now = (await device.list()).find(item => item.id === id), item = items.find(item => item.id === id);
+    if (now && item) Object.assign(item,now);
+    if (view === 'journal' && rowOf(id)) display();
   }
-  // Words that arrive after their page was left are added to the entry, even while it is being corrected.
+  // Words that arrive after their page was left are added to the note, even while it is being corrected.
   async function append(id, parts, heard) {
     flush();
-    rowOf(id)?.words?.add(parts);
+    if (view === 'story' && current?.id === id) story.add(parts);
     try {
       await device.update(id,item => { const segments = [...item.segments || [],...parts]; return {segments, transcript:joined(segments), heard}; });
       await renew(id);
-    } catch {}   // the entry was deleted
+    } catch {}   // the note was deleted
   }
-  // Another tab may have changed the journal. Rebuild it only if one did, and never under someone typing or listening.
-  let late = false;
-  document.addEventListener('visibilitychange', async () => {
-    if (document.hidden) return flush();
-    today();
+  // Another tab may have changed the journal. Rebuild it only if one did.
+  let missed = false;
+  async function catchUp() {
+    if (!missed || busy || live || view !== 'journal') return;
+    missed = false;
     const now = await device.list().catch(() => items);
-    if (busy || live || view !== 'journal' || JSON.stringify(now) === JSON.stringify(items)) return;
-    if (playbackId && !player?.paused || entries.querySelector('.editing')) late = true; else reload().catch(() => {});
+    if (!live && view === 'journal' && JSON.stringify(now) !== JSON.stringify(items)) reload().catch(() => {});
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return flush();
+    missed = true;
+    catchUp();
   });
 
-  const app = {$, node, icon, action, clock, date, list, device, reduced, waves, languages, titleOf, colorOf, shade, recolor, status, rescue, unsaved, later, save,
-    show, home, back:stepBack, reload, renew, append, play, silence, time, sounding, watch, menuFor, unpick, view:() => view, items:() => items, moving:() => coast.moving(),
-    story:item => item ? current = item : current, reorder(ids) { selected = ids; ordered = true; }, push:level => cord.push(level)};
+  const app = {$, node, icon, action, clock, date, list, device, reduced, waves, languages, titleOf, colorOf, shade, tone, tint, wound, recolor, status, rescue, unsaved, later, save, next, hourOf, dayOf, given,
+    show, home, back:stepBack, flush, reload, renew, append, play, silence, time, sounding, watch, menuFor, rename, rowOf, view:() => view, picking:() => picking, items:() => items, moving:() => coast.moving(),
+    story:item => item ? current = item : current, reorder(ids) { selected = ids; ordered = true; }, unpick(id) { selected = selected.filter(own => own !== id); }, push:level => cord.push(level)};
   const captions = window.spoolCaptions.page(app), story = window.spoolStory(app);
 
   // The thread runs from the scarf to the round button and winds around it. While you record your voice
   // travels along it, and the spool is full at 90 seconds. A story winds it the same way as it plays.
-  const cord = winding($('capture'),round,{live:() => live || sounding(), turns:() => live ? (performance.now()-started)/90000 : story.turns(),
-    angle:() => document.body.classList.contains('first') ? -1.15 : .5});
+  const cord = winding(stage,round,{live:() => live || sounding(), turns:() => live ? (performance.now()-started)/90000 : story.turns(), low:true, extra:lines});
   coast.toggle($('motion'));
   // The installed app's opening: the logo winds up in the middle, then takes its place in the bar.
   if ('opening' in document.documentElement.dataset) {
@@ -768,7 +642,7 @@
     const elapsed = Math.min(90,(performance.now() - started) / 1000), left = Math.ceil(90-elapsed);
     if ($('elapsed').textContent !== big(elapsed)) {
       $('elapsed').textContent = big(elapsed);
-      $('heading').textContent = left > 10 ? 'Recording' : left + (left === 1 ? ' second left' : ' seconds left');
+      $('heading').textContent = left > 10 ? '' : left + (left === 1 ? ' second left' : ' seconds left');
     }
     cord.push(Math.sqrt(level)*1.15);
   }
@@ -776,38 +650,35 @@
     live = busy = false;
     document.body.classList.remove('live');
     arrived = meta?.id;
-    today();
-    $('saveHint').textContent = hint;
+    $('heading').textContent = '';
     $('elapsed').textContent = big(0);
     const length = meta && clock(meta.duration);
-    if (recovery) rescue(recovery,'Spool recording '+date(Date.now())+'.wav','This device had no room for the recording. It is still complete here.');
+    if (recovery) rescue(recovery,'Spool recording '+date(Date.now())+'.wav','This device had no room for the note. It is still complete here.');
     else if (error) {
-      status(error.name === 'NotAllowedError' ? 'Allow microphone access in site settings, or import a recording.'
-        : error.name === 'NotFoundError' ? 'Connect a microphone, or import a recording.'
+      status(error.name === 'NotAllowedError' ? 'Allow the microphone in site settings, or import a sound file.'
+        : error.name === 'NotFoundError' ? 'Connect a microphone, or import a sound file.'
         : 'Recording stopped. Check your microphone and try again.', true);
     } else {
-      status({stop:'Saved on this device.', limit:'90 seconds reached. Saved on this device.',
+      status({stop:'Saved.', limit:'90 seconds is the most. Saved.',
         hidden:'Recording stopped when you left Spool. '+length+' is saved.', mic:'The microphone was interrupted. '+length+' is saved.'}[why]);
-      filter = 'all';
       endSearch();
     }
     controls();
     const landed = captions.finish(meta);
-    try { await reload(); } catch { status('Could not load the journal. Check browser storage.', true); }
+    try { await reload(); if (view === 'journal') arrive(); } catch { status('Your notes couldn’t be loaded. Allow site data in your browser and reopen Spool.', true); }
     await landed;
     if (view !== 'live' || live) return;
     if (captions.correcting()) $('leaveLive').hidden = false;
-    else home(meta?.id,captions.page());
+    else { home(meta?.id); arrive(); }
   }
-  $('leaveLive').onclick = () => home(captions.id(),captions.page());
+  $('leaveLive').onclick = () => home(captions.id());
   mic.onclick = async () => {
-    if (!isSecureContext) return status('Recording needs HTTPS. You can still import and play audio here.', true);
+    if (!isSecureContext) return status('Recording needs HTTPS. You can still import and play notes here.', true);
     if (busy) return;
     busy = true;
     controls();
     if (live) {
       $('recordText').textContent = 'Saving…';
-      $('heading').textContent = 'Saving…';
       device.stop();
       return;
     }
@@ -823,10 +694,8 @@
       busy = false;
       document.body.classList.add('live');
       $('leaveLive').hidden = true;
-      $('liveTitle').textContent = titleOf({created:Date.now(), rate:1});
       draw(0);
-      $('heading').textContent = 'Recording';
-      $('saveHint').textContent = 'Leaving Spool stops and saves this recording.';
+      sky.scrollTo({top:0, behavior:lively() ? 'smooth' : 'instant'});
       captions.begin();
       controls();
     } catch (error) { await finish(null, '', error); device.stop(); } // never leave the microphone on after an error
@@ -863,16 +732,16 @@
       try {
         if (!file.size || file.size > 12000000) throw new Error('Choose audio up to 12 MB per file.');
         const duration = await durationOf(file);
-        if (duration > 90) throw new Error('Each recording must be 90 seconds or less.');
+        if (duration > 90) throw new Error('Each note must be 90 seconds or less.');
         const created = Math.min(file.lastModified || Date.now(), Date.now());
         await device.saveTake(file, {name:file.name, created, duration, tint:(tint+added)%ink.length});
         added++;
       } catch (error) { reason = error.name === 'Error' ? error.message : 'Check available device storage.'; }
     }
     busy = false;
-    if (added) { filter = 'all'; endSearch(); }
+    if (added) endSearch();
     await reload();
-    status(added + ' saved on this device.' + (reason ? ' ' + (files.length - added) + ' skipped. ' + reason : ''), !!reason);
+    status(added + ' saved.' + (reason ? ' ' + (files.length - added) + ' skipped. ' + reason : ''), !!reason);
   };
 
   device.open().then(async () => {

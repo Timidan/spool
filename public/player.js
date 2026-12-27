@@ -53,7 +53,8 @@
   }
 
   // The published edit, drawn as one thread. Passages from an earlier day keep their own colour.
-  const SHADES = {light:{now:'#e2432a',earlier:'#4475ed'}, dark:{now:'#ff7a5c',earlier:'#8fb1ff'}};
+  // Each day has its own colour, in the words and along the tape.
+  const hue = date => `--note-${[...new Set(cuts.map(c => c.date))].indexOf(date) % 5}`;
   function levelAt(t) {
     const cut = cuts.find(c => t >= c.start_s && t < c.end_s);
     return cut?.waveform?.length ? sample(cut.waveform, (t - cut.start_s) / (cut.end_s - cut.start_s)) / 100 : 0;
@@ -62,14 +63,14 @@
     const canvas = $('bars'), w = canvas.clientWidth, h = canvas.clientHeight, d = dur();
     if (!w || !d) return;
     const pen = fresh(canvas), at = (audio.currentTime || 0) / d;
-    const shade = SHADES[document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'];
+    const css = getComputedStyle(document.documentElement);
     const look = {y: h / 2, h: h - 10, line: w < 500 ? 3 : 3.8, pitch: w < 500 ? 5.4 : 7};
     const drawn = cuts.filter(c => c.waveform?.length);
-    if (!drawn.length) return wave(pen, [0, 0], {...look, x: 3, w: w - 6, color: shade.now, alpha: s => s > at ? .34 : 1});
+    if (!drawn.length) return wave(pen, [0, 0], {...look, x: 3, w: w - 6, color: css.getPropertyValue('--note-0'), alpha: s => s > at ? .34 : 1});
     for (const cut of drawn) {
       const a = cut.start_s / d, b = Math.min(1, cut.end_s / d);
       wave(pen, cut.waveform.map(peak => peak / 100), {...look, x: 3 + (w - 6) * a, w: (w - 6) * (b - a),
-        color: cut.role === 'flashback' ? shade.earlier : shade.now, alpha: s => a + s * (b - a) > at ? .34 : 1});
+        color: css.getPropertyValue(hue(cut.date)), alpha: s => a + s * (b - a) > at ? .34 : 1});
     }
   }
 
@@ -101,9 +102,9 @@
     const i = cuts.findIndex(c => t >= c.start_s && t < c.end_s);
     if (!$('measure').hidden) describe(cuts[i], t);
     if (i !== active) {
-      $('heading').textContent = fmtD(cuts[i]?.date, DAY) || src?.title || '';
       if (lineEls[active]) lineEls[active].removeAttribute('aria-current');
       if (lineEls[i]) lineEls[i].setAttribute('aria-current', 'true');
+      if (lineEls[i] && !audio.paused && !document.activeElement.closest('.fold')) lineEls[i].scrollIntoView({block: 'nearest'});
       active = i;
     }
   }
@@ -131,6 +132,8 @@
     audio.defaultPlaybackRate = audio.playbackRate = Number($('speed').value);
 
     document.body.classList.add('has-deck');
+    lift();
+    $('library').scrollTop = 0;
     $('now').hidden = $('controls').hidden = false;
     $('title').textContent = s.title;
     $('meta').textContent = s.meta;
@@ -155,7 +158,7 @@
     }
     versions.hidden = versions.childElementCount < 2;
     setStatus('');
-    setNotice(s.audio_url ? '' : 'This episode has no audio.');
+    setNotice(s.audio_url ? '' : 'This story has no audio.');
     for (const id of ['seek', 'back', 'play', 'fwd', 'speed']) $(id).disabled = !s.audio_url;
 
     renderTranscript();
@@ -194,11 +197,12 @@
         const t = el('time', '', fmtD(c.date, DAY));
         if (ISO_DAY.test(c.date || '')) t.dateTime = c.date;
         h.append(t);
+        h.style.setProperty('--part', `var(${hue(c.date)})`);
         box.append(h);
       }
       const b = el('button', 'line');
       b.append(el('span', 'tc', fmtT(c.start_s)), el('span', 'tx', c.text || ''));
-      if (c.role === 'flashback') b.querySelector('.tc').append(el('span', 'backtime', 'Earlier'));
+      b.style.setProperty('--part', `var(${hue(c.date)})`);
       b.onclick = () => playSegments([c]);
       box.append(b);
       lineEls[i] = b;
@@ -261,7 +265,7 @@
   async function load() {
     const btn = $('refresh'), hadFocus = document.activeElement === btn;
     btn.disabled = true;
-    $('statusText').textContent = 'Loading the journal.';
+    $('statusText').textContent = 'Loading stories.';
     let list;
     try {
       const r = await fetch('/api/episodes', { headers: { Accept: 'application/json' } });
@@ -270,14 +274,14 @@
       if (!Array.isArray(list)) throw 0;
     } catch {
       btn.disabled = false;
-      setStatus('The journal couldn\u2019t be loaded.', 'Try again');
+      setStatus('The stories couldn\u2019t be loaded.', 'Try again');
       return;
     }
     btn.disabled = false;
     episodes = list.filter(e => e && e.id != null);
     renderEpisodes();
     if (!episodes.length) {
-      setStatus('No published recordings yet.', 'Check again');
+      setStatus('No stories yet.', 'Check again');
       return;
     }
     setStatus('');
@@ -308,7 +312,7 @@
       if (controller.signal.aborted) return;
       if (!j?.audio_url || j.cached !== !live) throw 0;
       report('');
-      const label = live ? 'Live edit' : 'Saved edit';
+      const label = live ? 'New edit' : 'Saved edit';
       setSource({
         sample: s, title: j.title || s.label || label,
         meta: [label, fmtD(s.date), j.duration_s ? fmtT(j.duration_s) : ''].filter(Boolean).join('  /  '),
@@ -318,9 +322,9 @@
     } catch (e) {
       if (controller.signal.aborted) return;
       if (live) {
-        report('Live editing is unavailable. ' + (s.saved_id ? 'Choose Play saved edit.' : 'Try a published episode.'));
+        report(s.saved_id ? 'A new edit can’t be made right now. Play the saved one.' : 'A new edit can’t be made right now. Choose a story.');
       } else {
-        report(e === 404 ? 'This edit is no longer available. Choose a published episode.' : 'The saved edit could not be loaded.');
+        report(e === 404 ? 'This edit is no longer available. Choose a story.' : 'The saved edit couldn’t be loaded. Try again.');
       }
     } finally {
       if (controller.signal.aborted) report('');
@@ -348,7 +352,7 @@
       li.append(name);
       for (const mode of ['saved', 'live']) {
         if (!s.actions.includes(mode) || (mode === 'saved' && !s.saved_id)) continue;
-        const btn = el('button', '', mode === 'live' ? 'Weave Live' : 'Play saved edit');
+        const btn = el('button', '', mode === 'live' ? 'Weave a new edit' : 'Play saved edit');
         btn.onclick = () => playSample(s, mode, text => { msg.textContent = text; }, btn);
         li.append(btn);
       }
@@ -358,7 +362,7 @@
     }
     if (list.some(s => s.actions?.includes('live'))) {
       $('savedSec').querySelector('h2').textContent = 'Sample edits';
-      document.querySelector('.privacy-copy').append(el('p', '', 'Weave Live sends owner-approved transcript passages to Claude for a new edit. Playing a saved edit requires no cloud editing.'));
+      document.querySelector('.privacy-copy').append(el('p', '', 'Weaving a new edit sends owner-approved transcript passages to Claude. Playing a saved edit sends nothing to Claude.'));
     }
     $('savedSec').hidden = !ul.childElementCount;
   }
@@ -386,7 +390,6 @@
     }
   }
 
-  $('agreeAsk').onchange = () => { $('askSubmit').disabled = !$('agreeAsk').checked; };
   $('askForm').onsubmit = async event => {
     event.preventDefault();
     const question = $('question').value.trim();
@@ -419,7 +422,7 @@
       play();
     } catch {
       status.textContent = request.signal.aborted ? '' : 'Search unavailable. Try again later.';
-    }
+    } finally { $('askSubmit').disabled = false; }
   };
   function clearAnswer() {
     clearTimeout(answerExpiry);
@@ -432,12 +435,13 @@
       audio.removeAttribute('src');
       audio.load();
       if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
-      for (const id of ['title', 'meta', 'measure', 'heading']) $(id).replaceChildren();
+      for (const id of ['title', 'meta', 'measure']) $(id).replaceChildren();
       $('transcript').replaceChildren();
       cuts = lineEls = [];
       $('now').hidden = $('controls').hidden = $('transcriptSec').hidden = $('clearAsk').hidden = true;
       document.body.classList.remove('has-deck');
-      setStatus('No published recordings yet.', 'Check again');
+      lift();
+      setStatus('No stories yet.', 'Check again');
     }
     $('askStatus').textContent = '';
   }
@@ -448,7 +452,6 @@
   window.addEventListener('pagehide', () => {
     $('question').value = '';
     $('agreeAsk').checked = false;
-    $('askSubmit').disabled = true;
     if (src?.answer) clearAnswer();
   });
 
@@ -459,20 +462,19 @@
     masked.pause();
     masked.hidden = true;
     if (masked.src) URL.revokeObjectURL(masked.src);
-    status.textContent = 'Checking the cutter and replacing one word…';
+    status.textContent = 'Hiding one word…';
     try {
       const r = await fetch('/api/demo/darkroom-drill', {method:'POST',
         headers:{'Content-Type':'application/json'},body:'{}'});
       const data = await r.json();
-      if (!r.ok) { status.textContent = data.detail || 'Demo unavailable.'; return; }
+      if (!r.ok) { status.textContent = data.detail || 'This isn’t available right now.'; return; }
       const bytes = Uint8Array.from(atob(data.audio_base64), c => c.charCodeAt(0));
       masked.src = URL.createObjectURL(new Blob([bytes], {type:'audio/mpeg'}));
       masked.hidden = false;
       const {connections,cutter_ms} = data.proof;
-      status.textContent = 'One word masked at ' + data.cut_map[0].redacted[0].start_s.toFixed(2)
-        + 's · ' + connections + ' connectors · DNS check blocked · ' + cutter_ms + ' ms';
+      status.textContent = `One word hidden at ${data.cut_map[0].redacted[0].start_s.toFixed(2)} s, in ${cutter_ms} ms. The cutter had ${connections} connectors and no DNS.`;
       masked.play().catch(() => {});
-    } catch { status.textContent = 'Masking demo unavailable.'; }
+    } catch { status.textContent = 'This isn’t available right now.'; }
     finally { $('drill').disabled = false; }
   };
   audio.addEventListener('play', () => masked.pause());
@@ -513,7 +515,7 @@
         setNotice('This playback link is unavailable.', 'Play saved edit',
           () => playSample(s, 'saved', text => setNotice(text), $('noticeBtn')));
       } else {
-        setNotice('This playback link is unavailable. Choose a published episode.');
+        setNotice('This playback link is unavailable. Choose a story.');
       }
     } else {
       setNotice('The audio couldn\u2019t be loaded.', 'Try again', () => {
@@ -534,7 +536,7 @@
 
   // The episode's own loudness runs along the thread, and the spool fills as it plays.
   const cord = winding($('capture'), () => $('controls').hidden ? $('refresh') : $('play'), {
-    live: () => !audio.paused && !audio.ended, turns: () => src && dur() ? audio.currentTime / dur() : 0,
+    low: true, live: () => !audio.paused && !audio.ended, turns: () => src && dur() ? audio.currentTime / dur() : 0,
     angle: () => $('controls').hidden ? -1.15 : .5});
   window.spoolCoast.toggle($('motion'));
   const drawCord = cord.scene.onframe;
@@ -542,7 +544,9 @@
     if (!audio.paused) cord.push(Math.sqrt(levelAt(audio.currentTime)) * 1.05);
     drawCord(t);
   };
-  addEventListener('resize', drawTape);
+  // With a story open the camera looks up, so the words lie on the sky.
+  function lift() { cord.scene.look(document.body.classList.contains('has-deck') ? $('capture').clientHeight * .36 : 0, true); }
+  addEventListener('resize', () => { drawTape(); lift(); });
   new MutationObserver(drawTape).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
 
   load().then(loadTools).catch(() => {});

@@ -15,13 +15,16 @@ window.spoolCoast = (() => {
     float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
     float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
       return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
-    vec3 paint(vec2 p,float k){vec3 a=texture2D(day,p).rgb,b=texture2D(night,p).rgb;return mix(a,b,k);}
+    // Above its top edge the painting carries on as sky, made from its own clear band.
+    vec3 look(vec2 p,float k){return mix(texture2D(day,p).rgb,texture2D(night,p).rgb,k);}
+    vec3 paint(vec2 p,float k){if(p.y>.06)return look(p,k);
+      return mix(look(p,k),look(vec2(p.x,.15+abs(mod(p.y,.22)-.11)),k),1.-smoothstep(-.02,.06,p.y));}
     void main(){
       vec2 p=v*fit.xy+fit.zw, q=vec2(p.x*ratio,p.y);
-      vec3 m=texture2D(map,vec2(p.x,p.y*.5)).rgb;
-      float sky=texture2D(map,vec2(p.x,.5+p.y*.5)).r;
+      vec3 m=texture2D(map,vec2(p.x,max(p.y,0.)*.5)).rgb;
+      float sky=texture2D(map,vec2(p.x,.5+max(p.y,0.)*.5)).r;
       // Night comes down from the top of the sky and reaches the grass last.
-      float k=smoothstep(0.,1.,clamp(dusk*1.7-p.y*.7,0.,1.));
+      float k=smoothstep(0.,1.,clamp(dusk*1.7-max(p.y,0.)*.7,0.,1.));
       float roll=noise(q*vec2(2.6,4.4)-vec2(t*(.42+gust*.5),t*.05));
       float flick=noise(q*vec2(34.,12.)-vec2(t*2.1,0.));
       vec2 d=vec2(0.);
@@ -61,8 +64,8 @@ window.spoolCoast = (() => {
     canvas.className = 'living';
     canvas.setAttribute('aria-hidden','true');
     stage.prepend(canvas);
-    const scene = {gust:0, dusk, time:0, onframe:null, painting:null};
-    let gl, set, name, box = {w:0,h:0}, fit = [1,1,0,0], visible = false, frame, last, textures = [], target = dusk, wind = 0;
+    const scene = {gust:0, dusk, time:0, tilt:0, onframe:null, painting:null};
+    let gl, set, name, box = {w:0,h:0}, fit = [1,1,0,0], visible = false, frame, last, textures = [], target = dusk, wind = 0, height = 1, up = 0, pace = 0, layers;
 
     function start() {
       gl = canvas.getContext('webgl',{alpha:false,antialias:false,powerPreference:'low-power'});
@@ -108,6 +111,7 @@ window.spoolCoast = (() => {
     function measure() {
       const {ratio} = paintings[name] || {ratio:1.6}, [fx,fy] = focus(box.w,box.h);
       const w = Math.max(box.w,box.h*ratio), h = w/ratio;
+      height = h;
       fit = [box.w/w, box.h/h, (w-box.w)/w*fx, (h-box.h)/h*fy];
       // The paintings hold about 1.6 million pixels. Rendering more adds heat, not detail.
       const scale = Math.min(devicePixelRatio,2,Math.sqrt(1.7e6/(box.w*box.h||1)));
@@ -116,7 +120,7 @@ window.spoolCoast = (() => {
     let draw = () => {
       if (!gl || !textures.length) return;
       gl.viewport(0,0,canvas.width,canvas.height);
-      gl.uniform4fv(set.fit,fit); gl.uniform1f(set.t,scene.time); gl.uniform1f(set.dusk,scene.dusk);
+      gl.uniform4fv(set.fit,[fit[0],fit[1],fit[2],fit[3]-scene.tilt/height]); gl.uniform1f(set.t,scene.time); gl.uniform1f(set.dusk,scene.dusk);
       gl.uniform1f(set.gust,wind); gl.uniform1f(set.ratio,scene.painting.ratio);
       gl.drawArrays(gl.TRIANGLES,0,3);
     };
@@ -129,7 +133,12 @@ window.spoolCoast = (() => {
       }
       const gap = target-scene.dusk;
       if (gap) scene.dusk = moving() && Math.abs(gap) > .002 ? scene.dusk + Math.sign(gap)*Math.min(Math.abs(gap),step/1.5) : target;
-      if (moving() || gap) draw();
+      const lean = up-scene.tilt;
+      if (lean) {
+        pace += (lean*55-pace*15)*step;
+        if (moving() && Math.abs(lean)+Math.abs(pace)*.1 > .4) scene.tilt += pace*step; else { scene.tilt = up; pace = 0; }
+      }
+      if (moving() || gap || lean) draw();
       scene.onframe?.(scene.time);
       if (!moving() && scene.dusk === target && !scene.busy) { cancelAnimationFrame(frame); frame = 0; }
     }
@@ -139,10 +148,12 @@ window.spoolCoast = (() => {
       if (!run && frame) { cancelAnimationFrame(frame); frame = 0; }
     };
     scene.night = (value,now) => { target = value; if (now) { scene.dusk = value; draw(); } scene.sync(); };
+    // Looks up by `px`. With `now` it follows a finger, otherwise the camera swings there.
+    scene.look = (px,now) => { up = px; if (now || !moving()) { scene.tilt = px; pace = 0; draw(); scene.onframe?.(scene.time); } scene.sync(); };
     // From a point in the painting to a point in the stage, so a thread can start at the scarf.
     scene.at = key => {
       const p = scene.painting || paintings[choose(box.w,box.h)], [x,y] = p[key];
-      return [(x-fit[2])/fit[0]*box.w, (y-fit[3])/fit[1]*box.h];
+      return [(x-fit[2])/fit[0]*box.w, (y-fit[3])/fit[1]*box.h+scene.tilt];
     };
     new ResizeObserver(() => {
       box = {w:stage.clientWidth, h:stage.clientHeight};
@@ -159,13 +170,13 @@ window.spoolCoast = (() => {
     else {
       // No WebGL: the two pictures cross-fade instead, and everything else works the same.
       canvas.remove();
-      const layers = ['day','night'].map(() => { const still = document.createElement('div'); still.className = 'still'; stage.prepend(still); return still; }).reverse();
+      layers = ['day','night'].map(() => { const still = document.createElement('div'); still.className = 'still'; stage.prepend(still); return still; }).reverse();
       const place = () => {
         const next = choose(box.w,box.h), p = paintings[next], [fx,fy] = focus(box.w,box.h);
         name = next; scene.painting = p; measure();
         ['day','night'].forEach((key,i) => { layers[i].style.backgroundImage = 'url('+p[key]+')'; layers[i].style.backgroundPosition = fx*100+'% '+fy*100+'%'; });
       };
-      draw = () => { layers[1].style.opacity = scene.dusk; };
+      draw = () => { layers[1].style.opacity = scene.dusk; for (const layer of layers) { layer.style.transform = `translateY(${scene.tilt}px)`; layer.style.maskImage = scene.tilt ? 'linear-gradient(#0000,#000 160px)' : ''; } };
       scene.place = place; place(); draw();
     }
     measure();
@@ -179,10 +190,10 @@ window.spoolCoast = (() => {
   // One switch for all movement on the page that is not a reply to the person.
   function toggle(button) {
     const show = () => {
-      button.setAttribute('aria-pressed',String(!still));
-      button.title = still ? 'Resume motion' : 'Pause motion';
+      button.toggleAttribute('data-off',still);
+      button.title = still ? 'Start the wind' : 'Stop the wind';
+      button.setAttribute('aria-label',button.title);
     };
-    button.setAttribute('aria-label','Landscape motion');
     button.onclick = () => {
       still = !still;
       try { localStorage.setItem('spool-motion',still ? 'off' : 'on'); } catch {}

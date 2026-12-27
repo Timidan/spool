@@ -39,7 +39,7 @@
         <div class="privacy-copy">
         <h2>Listening privacy</h2>
         <p>Listening never turns on your microphone or sends anything to Claude. Private previews stay out of the player and feed. The journal is separate. It asks before using your microphone, and again before sending sound away for live captions or a story.</p>
-        <p>Ask the Tape searches only recordings the owner has approved for questions. Playing an episode does not start a search. The masking demo processes a short published clip without sending it to transcription or AI services.</p>
+        <p>Questions search only recordings the owner has approved for them. Playing a story doesn’t start a search. Hiding a word uses a short published clip and sends nothing to transcription or AI services.</p>
       </div>
       </details>
       <button type="button" id="motion"><svg class="icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M24,104a12,12,0,0,1,0-24h96a12,12,0,0,0,0-24,15.07,15.07,0,0,0-10.26,4.45,12,12,0,0,1-17-16.9A39.34,39.34,0,0,1,120,32a36,36,0,0,1,0,72ZM208,68a39.34,39.34,0,0,0-27.3,11.55,12,12,0,0,0,17,16.9A15.07,15.07,0,0,1,208,92a12,12,0,0,1,0,24H32a12,12,0,0,0,0,24H208a36,36,0,0,0,0-72Zm-56,84H40a12,12,0,0,0,0,24H152a12,12,0,0,1,0,24,15.11,15.11,0,0,1-10.27-4.45,12,12,0,1,0-17,16.9A39.34,39.34,0,0,0,152,224a36,36,0,0,0,0-72Z"/></svg></button>
@@ -47,21 +47,17 @@
     </div>
   </header>
   <div id="status">
-    <h1 id="statusText" role="status">Loading the journal.</h1>
+    <div role="status"><h1 id="statusText">Loading stories.</h1></div>
     <button type="button" id="refresh" class="wound" hidden><svg class="icon" aria-hidden="true"><use href="#i-again"/></svg><span id="refreshWord">Check again</span></button>
     <a id="recordInstead" class="button" href="/record/"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg>Record a note</a>
   </div>
   <div class="transport" id="controls" hidden>
-    <p id="heading"></p>
-    <div class="keys">
-      <button type="button" id="back" aria-label="Back 15 seconds">&minus;15s</button>
-      <output id="tNow" class="clock" aria-live="off">0:00</output>
-      <button type="button" id="fwd" aria-label="Forward 30 seconds">+30s</button>
-    </div>
+    <button type="button" id="back" aria-label="Back 15 seconds">&minus;15s</button>
     <button type="button" id="play" class="wound" data-state="paused">
       <svg class="icon g-play" aria-hidden="true"><use href="#i-play"/></svg><svg class="icon g-pause" aria-hidden="true"><use href="#i-pause"/></svg>
       <span id="playWord" class="sr-only">Play</span>
     </button>
+    <button type="button" id="fwd" aria-label="Forward 30 seconds">+30s</button>
   </div>
 </section>
 <main id="library">
@@ -78,6 +74,7 @@
       <input type="range" id="seek" min="0" max="0" step="0.01" value="0" aria-label="Position">
     </div>
     <div class="under">
+      <output id="tNow" aria-live="off">0:00</output>
       <select id="speed" aria-label="Playback speed">
         <option value="0.8">0.8&times;</option>
         <option value="1" selected>1&times;</option>
@@ -90,11 +87,11 @@
     <audio id="audio" preload="metadata"></audio>
   </section>
   <section id="transcriptSec" hidden>
-      <h2>Transcript</h2>
+      <h2 class="sr-only">Transcript</h2>
       <div id="transcript"></div>
     </section>
   <section id="episodesSec" hidden>
-      <h2>Episodes</h2>
+      <h2>Stories</h2>
       <ol id="episodes"></ol>
     </section>
   <section id="savedSec" hidden>
@@ -102,7 +99,7 @@
       <ul id="saved"></ul>
     </section>
   <section id="askSec" hidden>
-      <h2>Ask the tape</h2>
+      <details class="fold"><summary><h2>Ask a question</h2></summary>
       <form id="askForm" autocomplete="off">
         <label for="question">Find a passage in the approved recordings</label>
         <input type="text" id="question" maxlength="140" required spellcheck="false">
@@ -114,17 +111,19 @@
         </details>
         <label class="agreement"><input type="checkbox" id="agreeAsk" value="claude-30d-v2" required>
           I agree to send my question to Pinecone and Claude, including Anthropic’s usual 30-day retention and exceptions.</label>
-        <button class="primary" id="askSubmit" disabled>Find an answer</button>
+        <button class="primary" id="askSubmit">Find an answer</button>
         <button type="button" id="clearAsk" hidden>Clear answer</button>
       </form>
       <p id="askStatus" role="status"></p>
+      </details>
     </section>
   <section id="drillSec" hidden>
-      <h2>Hear a word disappear</h2>
-      <p id="drillIntro">Run a published recording through the isolated cutter. A tone replaces one timed word.</p>
-      <button id="drill" type="button">Run masking demo</button>
+      <details class="fold"><summary><h2>Hear a word disappear</h2></summary>
+      <p id="drillIntro">The isolated cutter runs a published story and replaces one word with a tone.</p>
+      <button id="drill" type="button">Hide a word</button>
       <p id="drillStatus" role="status"></p>
       <audio id="masked" controls hidden></audio>
+      </details>
     </section>
   <footer><a href="/record/"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg>Record a note</a></footer>
 </main>

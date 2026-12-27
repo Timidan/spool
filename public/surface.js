@@ -12,7 +12,7 @@
     const button = document.getElementById('theme');
     function label() {
       const dark = root.dataset.theme === 'dark';
-      button.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+      button.title = dark ? 'Switch to day' : 'Switch to night';
       button.setAttribute('aria-label',button.title);
     }
     label();

@@ -30,7 +30,7 @@ input { accent-color:var(--blue); caret-color:var(--blue); }
 .tools { gap:0; margin-right:-10px; }
 .tools button,.tools summary,#theme { color:inherit; min-width:44px; min-height:44px; justify-content:center; padding:0; border-radius:12px; }
 .tools .icon,#theme .icon { width:22px; height:22px; }
-#motion[aria-pressed=false] .icon { opacity:.45; }
+#motion[data-off] .icon { opacity:.45; }
 .tools button:hover:not(:disabled),.tools summary:hover,.tools details[open] summary { background:#ffffff55; }
 [data-theme=dark] :is(.tools button,.tools summary):hover:not(:disabled),[data-theme=dark] .tools details[open] summary { background:#ffffff26; }
 .tools .privacy-copy { top:calc(100% - 4px); right:5%; width:min(90%,26rem); }
@@ -41,7 +41,9 @@ input { accent-color:var(--blue); caret-color:var(--blue); }
 .wound { --size:80px; position:relative; pointer-events:auto; width:var(--size); height:var(--size); color:#fff; border-radius:50%; padding:0; background:#e2432a; border:5px solid #fff; }
 .wound .icon { position:absolute; width:46%; height:46%; }
 .wound:hover:not(:disabled) { background:#cf3820; }
-.wound:focus-visible { outline-color:#102c44; outline-offset:5px; }
+/* On the painting the outline is two bands, navy around white, so one of them always stands out. */
+:is(.dock,.transport,#status) :focus-visible { outline-color:#102c44; box-shadow:0 0 0 3px #fff; }
+:is(.dock,.transport,#status) .wound:focus-visible { outline-color:#fff; box-shadow:0 0 0 3px #102c44; }   /* its rim is white already */
 #library { position:relative; z-index:1; margin-top:-26px; min-height:46svh; background:var(--surface); border-radius:26px 26px 0 0; padding:1.5rem 5% calc(24px + env(safe-area-inset-bottom)); }
 /* Wide screens: the sheet stands beside the stage and scrolls on its own. */
 @media(min-width:1000px) {
@@ -66,7 +68,7 @@ input { accent-color:var(--blue); caret-color:var(--blue); }
   .wound { transition:transform .4s var(--spring),background .18s; }
   @media(hover:hover) and (pointer:fine) {
     .wound:hover:not(:disabled) { transform:scale(1.05); }
-    .wound:active:not(:disabled) { transform:scale(.94); }
+    .wound:active:not(:disabled) { transform:scale(.96); }
     #motion:hover .icon { transform:translateX(3px); }
   }
 }
