@@ -3,6 +3,7 @@ import math
 import re
 import unicodedata
 from bisect import bisect_left, bisect_right
+from difflib import SequenceMatcher
 
 _DIGITS = {"zero", "oh", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"}
 _DIGIT = "(?:" + "|".join(sorted(_DIGITS)) + ")"
@@ -79,6 +80,28 @@ def detect(words, watchlist=()):
     return ranges
 
 
+def correct(words, edit):
+    """Anchor edits to the existing timeline. Insertions share a neighbor's time."""
+    raw = [w["word"] for w in words]
+    revised = edit.split()
+    mapped = [[] for _ in raw]
+    for _, a, b, c, d in SequenceMatcher(None, raw, revised, autojunk=False).get_opcodes():
+        for k in range(d-c):
+            slot = a + k * (b-a) // (d-c)
+            mapped[min(slot, len(raw)-1)].append(revised[c+k])
+    return [dict(w, word=" ".join(tokens)) for w, tokens in zip(words, mapped)]
+
+
+def merge(ranges):
+    combined = []
+    for item in sorted(ranges, key=lambda x: x["start_s"]):
+        if combined and item["start_s"] <= combined[-1]["end_s"]:
+            combined[-1]["end_s"] = max(combined[-1]["end_s"], item["end_s"])
+        else:
+            combined.append(dict(item))
+    return combined
+
+
 def within(ranges, start_s, end_s):
     """Keep the exact overlap with a selected cut, including partial padding."""
     return [{"start_s": max(r["start_s"], start_s), "end_s": min(r["end_s"], end_s), "label": r["label"]}
@@ -94,7 +117,7 @@ def mask(words, ranges):
             i += 1
         text = w["word"]
         if i < len(ranges) and ranges[i]["start_s"] < w["end"]:
-            mark = text[-1] if text[-1] in ".,;:!?" else ""
+            mark = text[-1] if text and text[-1] in ".,;:!?" else ""
             text = f"[REDACTED: {ranges[i]['label']}]" + mark
         masked.append({"word": text, "start": w["start"], "end": w["end"]})
     return masked

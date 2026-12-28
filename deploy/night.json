@@ -1,0 +1,20 @@
+{
+  "when": {
+    "type": "cron",
+    "expression": "7 * * * *",
+    "timezone": "UTC"
+  },
+  "enabled": true,
+  "action": {
+    "type": "exec",
+    "argv": [
+      "/bin/sh",
+      "/home/sprite/spool/app/start",
+      "--sprite",
+      "job",
+      "night"
+    ],
+    "after": "sleep_if_woken",
+    "timeout": 1200
+  }
+}

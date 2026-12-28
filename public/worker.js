@@ -1,10 +1,10 @@
 'use strict';
 // Only the recorder shell. Audio belongs in IndexedDB and is never queued for upload.
-const cacheName = 'spool-recorder-v19';
+const cacheName = 'spool-recorder-v24';
 const shell = ['/record/', '/record/app.webmanifest', '/record/icon-192.png', '/record/icon-512.png',
   '/record/device.js', '/record/capture.js', '/record/record.css', '/record/record.js',
-  '/record/words.js', '/record/captions.js', '/record/story.js',
-  '/coast.js', '/thread.js', '/stage.css', '/daylight.webp', '/evening.webp', '/daylight-map.png',
+  '/record/words.js', '/record/captions.js', '/record/backup.js', '/record/story.js',
+  '/coast.js', '/thread.js', '/night.js', '/stage.css', '/daylight.webp', '/evening.webp', '/daylight-map.png',
   '/sunlight.webp', '/twilight.webp', '/sunlight-map.png',
   '/record/shore.webp', '/record/moonbay.webp', '/shore-map.png',
   '/surface.css', '/surface.js', '/onest.woff2', '/poltawski.woff2', '/spool.svg'];

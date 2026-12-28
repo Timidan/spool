@@ -35,6 +35,8 @@ window.spoolCoast = (() => {
       d.x-=m.b*.004*sin(t*2.3);
       float f=fract(t*.018),g=fract(f+.5),w=abs(f*2.-1.);
       vec2 flow=vec2(-.05/ratio,.004)*sky;
+      // Nothing is pulled in from beyond the painting's sides.
+      float side=smoothstep(0.,.04,min(p.x,1.-p.x)); d.x*=side; flow.x*=side;
       vec3 c=mix(paint(p+d+flow*(f-.5),k),paint(p+d+flow*(g-.5),k),w);
       c*=1.+m.r*(roll-.5)*(.2+.16*gust);
       float light=dot(c,vec3(.3,.59,.11));

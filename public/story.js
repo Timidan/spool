@@ -3,7 +3,7 @@
 window.spoolStory = app => {
   const {$, node, icon, clock, device, reduced, waves, tone} = app;
   const {wave, wind, fresh, ease, out} = window.spoolThread, {create, joined, readable} = window.spoolWords;
-  const endpoint = '/api/demo/story', notice = 'claude-30d-v2', correcting = 'story-corrections-v1';
+  const endpoint = '/api/story', notice = 'story-v3', correcting = 'story-corrections-v1';
   const form = $('compose'), loom = $('loom'), canvas = loom.querySelector('canvas'), strands = $('strands'), tell = $('tell'), seek = $('seek');
   const mix = (a,b,t) => a+(b-a)*t, clamp = (n,a = 0,b = 1) => Math.min(b,Math.max(a,n)), now = () => performance.now();
   const lively = () => !reduced.matches && app.moving();
@@ -213,7 +213,7 @@ window.spoolStory = app => {
     const li = node('li'), name = app.titleOf(item), select = node('select');
     for (const [code,label] of Object.entries(app.languages)) select.add(new Option(label,code));
     select.name = 'language'+i;
-    select.value = item.language in app.languages ? item.language : 'auto';
+    select.value = item.language !== 'auto' && item.language in app.languages ? item.language : app.language();
     select.setAttribute('aria-label','Language of '+name);
     li.dataset.id = item.id;
     li.style.setProperty('--entry-color',app.colorOf(item));
@@ -246,7 +246,7 @@ window.spoolStory = app => {
       }
     $('sharing').replaceChildren(...shareable.flatMap(item => [node('dt','Your words for '+app.titleOf(item)),node('dd',item.transcript)]));
     $('kept').hidden = !stuck.length;
-    if (stuck.length) $('kept').textContent = 'Your corrected words for '+names(stuck)+' stay on this device. '+(stuck.some(item => item.transcript.length > 3000) ? 'They are too long to send.' : 'Captions missed part of the note, so they can’t be sent.');
+    if (stuck.length) $('kept').textContent = 'Your corrected words for '+names(stuck)+' won’t be sent. '+(stuck.some(item => item.transcript.length > 3000) ? 'They are too long.' : 'Captions missed part of the note.');
   }
   function shift(i,by) {
     app.silence();
@@ -261,8 +261,42 @@ window.spoolStory = app => {
     const [item] = chosen.splice(i,1);
     app.unpick(item.id);
     if (!chosen.length) return app.back();
-    withdraw(); list(); hang(chosen.map(source));
+    withdraw(); list(); hang(chosen.map(source)); suggest();
     $('chosen').children[Math.min(i,chosen.length-1)].querySelector('.out').focus();
+  }
+  // Other days that talk about the same thing, offered while there is room for another thread. Adding one is a person's choice.
+  let looking = 0;
+  async function suggest() {
+    const turn = ++looking, box = $('related');
+    box.hidden = true;
+    if (chosen.length > 2) return;
+    const found = await app.related(chosen).catch(() => []), room = 3-chosen.length;
+    if (turn !== looking || sending || app.view() !== 'compose') return;
+    const offers = found.filter(({item}) => !chosen.some(({id}) => id === item.id)).slice(0,room);
+    box.querySelector('ul').replaceChildren(...offers.map(({item,said}) => {
+      const li = node('li'), b = node('button'), words = node('span');
+      b.type = 'button';
+      b.style.setProperty('--entry-color',tone(app.colorOf(item)));
+      words.append(node('b',app.titleOf(item)),node('q',said));
+      b.append(words,icon('add'));
+      b.setAttribute('aria-label','Add '+app.titleOf(item)+': '+said);
+      b.onclick = () => join(item);
+      li.append(b);
+      return li;
+    }));
+    box.hidden = !offers.length;
+    if (offers.length && lively()) box.animate([{opacity:0, transform:'translateY(8px)'},{opacity:1, transform:'none'}],{duration:260, easing:'cubic-bezier(.2,.8,.24,1)'});
+  }
+  function join(item) {
+    app.silence();
+    const later = chosen.findIndex(other => other.created > item.created);
+    chosen.splice(later < 0 ? chosen.length : later,0,item);
+    app.reorder(chosen.map(({id}) => id));
+    withdraw(); list(); hang(chosen.map(source));
+    const row = rows.find(row => row.id === item.id);
+    if (row) row.born = now();
+    paint(); suggest();
+    $('composeTitle').focus({preventScroll:true});
   }
   function progress(text,error = false) { app.status(text,error,$('progress')); }
   function actions() {
@@ -326,7 +360,7 @@ window.spoolStory = app => {
     app.show('compose',$('composeTitle'));
     if (lively()) for (const row of rows) if (coils.get(row.id)?.width) { row.from = coilAt(row.item,coils.get(row.id)); row.off = now(); }
     paint();
-    check();
+    check(); suggest();
   }
 
   // ---- the wait. Sending is measured by the browser. After that only the time is known, so only the time is shown.
@@ -490,6 +524,7 @@ window.spoolStory = app => {
       saved = await device.update(saved.id,{segments});
     } catch {}
     await app.reload();
+    app.changed();
     if (app.view() !== 'making') { rest(); return app.status('Your story is ready.'); }
     rest();
     open(app.items().find(item => item.id === saved.id) || saved,{arriving:true});
@@ -521,6 +556,13 @@ window.spoolStory = app => {
     });
   }
   const round = n => Math.round(n*100)/100;
+  // A story from the night comes as whole passages. Here it gets the sentences and colours one made by hand has.
+  async function dress(meta,sound) {
+    const levels = await contour(sound), own = app.items(), sources = meta.made.sources.map(source => ({...source, color:app.colorOf(own.find(({id}) => id === source.id) || source)}));
+    const segments = meta.segments.flatMap(part => sentences(part,levels.slice(Math.round(part.start_s*50),Math.round(part.end_s*50))).map(row => ({...row, color:sources[part.source].color,
+      from_s:round(part.from_s+row.start_s-part.start_s), to_s:round(Math.min(part.to_s,part.from_s+row.end_s-part.start_s))})));
+    return {...meta, segments, made:{...meta.made, sources}, dressed:true};
+  }
   // The reply times whole parts. Sentences inside one are found at the pauses nearest to where their length puts them.
   function sentences(part,levels) {
     const texts = part.text.match(/[^.?!…]+[.?!…]*["'”’)]*\s*/g) || [part.text];
@@ -618,6 +660,7 @@ window.spoolStory = app => {
     button.type = 'button'; button.title = 'Rename'; button.append(icon('edit'));
     button.onclick = () => app.rename(app.story());
     $('storyTitle').replaceChildren(button);
+    $('storyWhy').textContent = item.night?.why || '';
     $('storyMeta').textContent = [app.given(item) ? app.dayOf(item.created)+' '+app.hourOf(item.created) : item.kind === 'story' ? app.hourOf(item.created) : '', used[0] !== used[1] ? used[0]+' of '+used[1]+' notes used' : '',
       item.interrupted ? 'cut short' : '', item.edited ? 'words edited' : ''].filter(Boolean).join(', ');
   }
@@ -627,6 +670,7 @@ window.spoolStory = app => {
     $('story').classList.toggle('correcting',on);
     $('editNote').hidden = !on;
     $('storyMeta').hidden = on;
+    $('storyWhy').hidden = on || !app.story().night;
     if (on) { app.silence(); face(false); (words.parts.find(part => !part.el.hidden) || words.parts[0])?.el.focus(); }
   }
   // Ends a correction. Says whether there was one.
@@ -638,7 +682,7 @@ window.spoolStory = app => {
     return true;
   }
 
-  return {begin, compose, open, stop, paint, amend, done,
+  return {begin, compose, open, dress, stop, paint, amend, done,
     // Words that were still on their way when the note was opened.
     add(parts) { for (const {el} of words.add(parts)) el.style.setProperty('--part',tone(app.colorOf(app.story()))); }, turns:() => app.view() === 'story' && length ? (time ?? 0)/length : 0,
     sending:() => sending, clear() { rows = []; cuts = []; state = 'idle'; words = null; strands.replaceChildren(); seek.hidden = $('times').hidden = true; },

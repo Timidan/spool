@@ -1,68 +1,93 @@
-"""Conservative, shared admission ledger. No automatic refunds or calendar resets."""
+"""Credit ledger shared by every paid call. Nothing refills it, and no day can spend another day's share."""
 import datetime as dt
 import os
 from contextlib import contextmanager
 from contextvars import ContextVar
-from zoneinfo import ZoneInfo
 
 import store as s
 
 _usage = ContextVar("usage", default=None)
-_guard = ContextVar("guard", default=None)
+_free = ContextVar("free", default=())
+# The largest supported Sonnet request is 64 KiB in and 1,024 tokens out.
+# Hold a conservative amount until Anthropic returns its token counts.
+CLAUDE_HOLD = 150_000  # microdollars
 
 
-def cents(key):
-    value = os.getenv("SPOOL_" + key + "_CENTS", "0")
-    return int(value) if value.isascii() and value.isdigit() and len(value) <= 5 else -1
+def _whole(key):
+    value = os.getenv(key, "")
+    return int(value) if value.isascii() and value.isdigit() and len(value) <= 9 else 0
 
 
-def status(con):
-    limit = cents("BUDGET")
-    protected = cents("OWNER_RESERVE")
-    until = os.getenv("SPOOL_BUDGET_UNTIL", "")
+def free_status(con, provider):
+    """Verified capacity: what is left, spread evenly over the days until the credit ends."""
+    until, today = os.getenv("SPOOL_CREDITS_UNTIL", ""), dt.datetime.now(dt.UTC).date()
     try:
-        valid = dt.datetime.now(ZoneInfo("Africa/Lagos")).date() <= dt.date.fromisoformat(until)
+        days = (dt.date.fromisoformat(until) - today).days + 1
     except ValueError:
-        valid = False
-    stopped = s.get(con, "budget_stop", False)
-    enabled = (valid and 0 < limit <= 3000 and 0 <= protected <= limit and not stopped
-               and os.getenv("SPOOL_BUDGET_STOP", "0") == "0" and os.getenv("SPOOL_LOCAL_PREVIEW") != "1")
-    reserved = s.get(con, "reserved", 0)
-    return {"enabled": enabled, "stopped": stopped, "until": until, "limit": limit, "reserved": reserved,
-                "remaining": max(0, limit - reserved) if enabled else 0, "protected": protected}
+        days = 0
+    limit = {"deepgram": _whole("SPOOL_DEEPGRAM_FREE_SECONDS"),
+             "claude": _whole("SPOOL_CLAUDE_FREE_CENTS") * 10_000}[provider]
+    used = s.get(con, "free_used:" + provider, 0)
+    paused = bool(until) and s.get(con, "credit_pause:" + provider) == until
+    enabled = (days > 0 and limit > 0 and used <= limit
+               and os.getenv("SPOOL_FREE_ONLY_VERIFIED") == "1"
+               and os.getenv("SPOOL_BUDGET_STOP", "1") == "0"
+               and os.getenv("SPOOL_LOCAL_PREVIEW") != "1"
+               and not s.get(con, "budget_stop", False)
+               and not paused)
+    day, before = s.get(con, "free_day:" + provider, ("", 0))
+    before = before if day == today.isoformat() else used
+    share = before + (limit - before) // max(1, days)
+    return {"enabled": enabled, "billing_declined": paused, "until_utc": until, "limit": limit, "used": used,
+            "unit": "seconds" if provider == "deepgram" else "microdollars", "day": (today.isoformat(), before),
+            "today": share - before, "remaining": max(0, min(limit, share) - used) if enabled else 0}
 
 
-def available(con, kind):
-    state = status(con)
-    cost = cents(kind.upper())
-    margin = 0 if kind == "owner" else state["protected"]
-    return state["enabled"] and kind in ("owner", "clips", "live", "ask", "drill") and 0 < cost <= state["remaining"] - margin
+def left(con, provider, spare=0):
+    """What may still be used today by work that must leave a share of the day for stories."""
+    account = free_status(con, provider)
+    return account["remaining"] - int(account["today"] * spare)
 
 
-def reserve(con, kind):
-    """Call in the same BEGIN IMMEDIATE transaction as any public attempt slot."""
-    if not con.in_transaction or not available(con, kind):
-        raise s.DeskError("Editing budget unavailable. Review the limit and deadline.")
-    s.put(con, "reserved", s.get(con, "reserved", 0) + cents(kind.upper()))
-    attempts = s.get(con, "reservations", {})
-    attempts[kind] = attempts.get(kind, 0) + 1
-    s.put(con, "reservations", attempts)
+def reserve_free(con, provider, units, spare=0):
+    account = free_status(con, provider)
+    if not con.in_transaction or type(units) is not int or not 0 < units <= left(con, provider, spare):
+        raise s.DeskError("Verified credit unavailable.")
+    s.put(con, "free_day:" + provider, account["day"])
+    s.put(con, "free_used:" + provider, account["used"] + units)
+
+
+def credit_declined(provider):
+    if provider in _free.get():
+        with s.db(write=True) as con:
+            s.put(con, "credit_pause:" + provider, os.getenv("SPOOL_CREDITS_UNTIL"))
+
+
+def cost(counters):
+    """What Claude has used so far, in microdollars."""
+    return (2 * counters.get("claude_input_tokens", 0) + 10 * counters.get("claude_output_tokens", 0)
+            + 4 * counters.get("claude_cache_creation_input_tokens", 0)
+            + 2 * counters.get("claude_cache_read_input_tokens", 0))
 
 
 @contextmanager
-def usage():
+def usage(*providers):
     counters = {}
-    token = _usage.set(counters)
+    free, token = _free.set(providers), _usage.set(counters)
     try:
         check()
         yield counters
     finally:
         _usage.reset(token)
+        _free.reset(free)
         with s.db(write=True) as con:
             total = s.get(con, "usage", {})
             for key, amount in counters.items():
                 total[key] = total.get(key, 0) + amount
             s.put(con, "usage", total)
+            # A missing usage report, cancellation or ambiguous charge keeps the hold. Nothing sent, nothing owed.
+            if "claude" in providers and counters.get("claude_sent", 0) == counters.get("claude_told", 0):
+                s.put(con, "free_used:claude", s.get(con, "free_used:claude", 0) - CLAUDE_HOLD + cost(counters))
 
 
 def note(key, amount=1):
@@ -71,20 +96,8 @@ def note(key, amount=1):
         counters[key] = counters.get(key, 0) + amount
 
 
-@contextmanager
-def guard(validate):
-    token = _guard.set(validate)
-    try:
-        yield
-    finally:
-        _guard.reset(token)
-
-
 def check():
     if _usage.get() is not None:
         with s.db() as con:
-            state = status(con)
-            if not state["enabled"] or state["reserved"] > state["limit"]:
-                raise s.DeskError("Editing budget stopped.")
-    if validate := _guard.get():
-        validate()
+            if not all(free_status(con, name)["enabled"] for name in _free.get()):
+                raise s.DeskError("Verified credit stopped.")

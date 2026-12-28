@@ -1,36 +1,42 @@
 """Local loopback simulation, including real audio conversion and cutting."""
+import datetime as dt
 import hashlib
-import json
+import io
 import os
 import tempfile
-import time
 import unittest
+import wave
 from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 
 import httpx
 
+import budget
 import cutter
 import editor
 import listener
 import store
+import visitor
 from tests.test_cutter import tone
 
 
 class Visitor(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.enterContext(patch.object(store, "DATA", Path(self.enterContext(tempfile.TemporaryDirectory()))))
+        soon = (dt.datetime.now(dt.UTC) + dt.timedelta(days=1)).date().isoformat()
         self.enterContext(patch.dict(os.environ, SPOOL_EDITOR_ENABLED="1", SPOOL_EDITOR_VERIFIED="1",
-                                     SPOOL_VISITOR_APPROVED="1", SPOOL_DEEPGRAM_CONNECTION_ID="speech", SPOOL_LOCAL_PREVIEW="0",
-                                     SPOOL_CLAUDE_CONNECTION_ID="linked", SPOOL_PUBLIC_PRIVACY_VERIFIED="1",
+                                     SPOOL_PUBLIC_STORIES_APPROVED="1", SPOOL_PUBLIC_PRIVACY_VERIFIED="1",
+                                     SPOOL_DEEPGRAM_CONNECTION_ID="speech", SPOOL_CLAUDE_CONNECTION_ID="linked",
                                      SPOOL_VISITOR_LOCATIONS="test", SPOOL_VISITOR_CONTACT="test",
                                      SPOOL_VISITOR_TRANSFER="test", SPOOL_VISITOR_METADATA="test",
-                                     SPOOL_BUDGET_CENTS="1000", SPOOL_BUDGET_UNTIL="2099-01-01",
-                                     SPOOL_CLIPS_CENTS="10", SPOOL_LIVE_CENTS="10"))
+                                     SPOOL_FREE_ONLY_VERIFIED="1", SPOOL_CREDITS_UNTIL=soon, SPOOL_BUDGET_STOP="0",
+                                     SPOOL_DEEPGRAM_FREE_SECONDS="200", SPOOL_CLAUDE_FREE_CENTS="200",
+                                     SPOOL_LOCAL_PREVIEW="0"))
+        self.addCleanup(visitor._starts["story"].clear)
         store.init()
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=listener.app),
-                                        base_url=listener.ORIGIN, headers={"Origin": listener.ORIGIN,
+                                        base_url=store.ORIGIN, headers={"Origin": store.ORIGIN,
                                         "X-Spool-Consent": editor.NOTICE})
         self.addAsyncCleanup(self.client.aclose)
         local = partial(httpx.AsyncClient, transport=httpx.ASGITransport(app=cutter.app))
@@ -38,85 +44,83 @@ class Visitor(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch("cutter._isolation", return_value=(0, True)))
         self.enterContext(patch("editor.health", return_value={"enabled": True}))
         self.fields = {"file0": ("a", tone()), "file1": ("b", tone()),
-                       "permission": (None, "yes"), "consent": (None, editor.NOTICE)}
+                       "permission": (None, "yes"), "consent": (None, editor.NOTICE),
+                       "detail": (None, "balanced"), "include_all": (None, "yes"), "target_s": (None, "30")}
+
+    async def test_limits_follow_the_address_fly_gives(self):
+        async def ask(address, claimed):
+            return (await self.client.post("/api/story", headers={"Fly-Client-IP": address, "X-Forwarded-For": claimed})).status_code
+        self.assertNotIn(429, [await ask("192.0.2.1", "198.51.100.1"), await ask("192.0.2.1", "198.51.100.2")])
+        self.assertEqual(await ask("192.0.2.1", "198.51.100.3"), 429)
+        self.assertNotEqual(await ask("192.0.2.2", "198.51.100.3"), 429)
+        # Only the relay may name its visitor.
+        async def through(key, visitor_address):
+            return (await self.client.post("/api/story", headers={"Fly-Client-IP": "192.0.2.1", "X-Spool-Relay": key,
+                                                                  "X-Spool-Visitor": visitor_address})).status_code
+        with patch.dict(os.environ, SPOOL_RELAY_PRINT=hashlib.sha256(b"key").hexdigest()):
+            self.assertNotEqual(await through("key", "192.0.2.3"), 429)
+            self.assertEqual(await through("guess", "192.0.2.4"), 429)
 
     async def test_stale_consent_stops_before_processing(self):
         self.fields["consent"] = (None, "expired")
         with patch("cut_client.normalize") as normalize:
-            response = await self.client.post("/api/demo/weave-clips", files=self.fields)
+            response = await self.client.post("/api/story", files=self.fields)
         self.assertEqual(response.status_code, 400)
         normalize.assert_not_awaited()
 
-    async def test_private_pair(self):
-        self.fields.update(language0=(None, "fr"), language1=(None, "yo"))
-        def choose(items, kind, *, consent):
-            self.assertEqual((kind, consent), ("clips", editor.NOTICE))
-            self.assertTrue(all(set(item) == {"id", "text", "cue"} and item["cue"]["wpm"] > 0 for item in items))
+    async def test_story_keeps_all_three_sources_within_target(self):
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wav:
+            wav.setparams((1, 2, 16000, 0, "NONE", ""))
+            wav.writeframes(tone()[44:] * 16)
+        self.fields.update({f"file{i}": (f"private-{i}.wav", buf.getvalue()) for i in range(3)})
+        words = [{"word": "Opening.", "start": .25, "end": 7.75},
+                 {"word": "Closing.", "start": 8.25, "end": 15.75}]
+        def choose(items, **settings):
+            self.assertEqual((settings["detail"], settings["target_s"]), ("balanced", 30))
+            self.assertEqual([item["source"] for item in items], ["s0", "s0", "s1", "s1", "s2", "s2"])
             return [item["id"] for item in items]
-        speech = self.enterContext(patch("providers.transcribe", side_effect=[
-            [{"word": word, "start": .25, "end": .75}] for word in ("Bonjour.", "Ẹ káàárọ̀.")]))
-        self.enterContext(patch("editor.select", side_effect=choose))
-        response = await self.client.post("/api/demo/weave-clips", files=self.fields)
+        with patch("providers.transcribe", return_value=words), patch("editor.select", side_effect=choose) as select:
+            response = await self.client.post("/api/story", files=self.fields)
         self.assertEqual(response.status_code, 200, response.text[:120])
+        select.assert_awaited_once()
         result = response.json()
-        self.assertEqual([call.args[2] for call in speech.await_args_list], ["fr", "yo"])
-        self.assertEqual([(p["source"], p["text"]) for p in result["cut_map"]], [(0, "Bonjour."), (1, "Ẹ káàárọ̀.")])
         self.assertTrue(result["audio_base64"])
-        self.assertFalse({"audio_url", "run_id", "delete_url"} & result.keys())
+        self.assertLessEqual(result["duration_s"], 30)
+        self.assertEqual(result["source_transcripts"], ["Opening. Closing."] * 3)
+        self.assertEqual([p["source"] for p in result["cut_map"]], [0, 1, 2])
+
+    async def test_overlong_last_recording_stops_before_spend(self):
+        with patch("cut_client.normalize", side_effect=[(b"x", {"duration_s": n}) for n in (1, 91)]), \
+                patch("providers.transcribe") as speech:
+            response = await self.client.post("/api/story", files=self.fields)
+        self.assertEqual(response.status_code, 422)
+        speech.assert_not_awaited()
         with store.db() as con:
-            self.assertEqual(con.execute("SELECT outcome FROM demo_runs").fetchone()[0], "ok")
+            self.assertEqual(budget.free_status(con, "deepgram")["used"], 0)
+        # Silence never reaches Claude, so its share of the day is given back.
+        with patch("providers.transcribe", side_effect=visitor.providers.ProviderError("No speech detected")):
+            self.assertEqual((await self.client.post("/api/story", files=self.fields)).status_code, 422)
+        with store.db() as con:
+            self.assertEqual(budget.free_status(con, "claude")["used"], 0)
 
-    def demo_sources(self):
-        self.addCleanup(listener.links.clear)
-        audio, now = tone(), time.time()
-        path = store.save("memo.audio", audio)
-        with store.db(write=True) as con:
-            store.put(con, "synced", now)
-            for ident, text, live in [("old", "Private.", 0), ("new", "Approved.", 1)]:
-                words = json.dumps([{"word": text, "start": .25, "end": .75}])
-                con.execute("""INSERT INTO memos(id,version,box,filename,recorded,sample_id,demo_sample,
-                    live_ok,live_id,words,path,digest,analysis)
-                    VALUES (?,1,?,'private.wav',?,?,1,?,'grant',?,?,?,'{"ranges":[],"cues":[]}')""",
-                    (ident, ident, now - (1-live)*86400, ident, live, words, path, hashlib.sha256(audio).hexdigest()))
-                con.execute("INSERT INTO utterances VALUES (?,?,0,0,0,?,1)", (ident, ident, text))
-
-    async def test_ask_only_searches_separately_approved_versions(self):
-        self.enterContext(patch.dict(os.environ, SPOOL_ASK_APPROVED="1", SPOOL_ASK_CENTS="10"))
-        self.demo_sources()
-        with store.db(write=True) as con:
-            con.execute("UPDATE memos SET ask_ok=1,ask_id='answer' WHERE id='old'")
-        def select(items, kind, *, question, consent):
-            self.assertEqual((kind, question, consent), ("ask", "Which?", editor.NOTICE))
-            self.assertEqual([x["text"] for x in items], ["Private."])
-            return [items[0]["id"]]
-        with patch("providers.search", return_value=["old", "new"]) as search, patch(
-                "editor.select", side_effect=select):
-            result = await self.client.post("/api/demo/ask", json={"question":"Which?", "consent":editor.NOTICE})
-            search.assert_awaited_once_with("Which?", ["old"])
-        url = result.json()["audio_url"]
-        self.assertEqual((await self.client.head(url)).status_code, 200)
-        with store.db(write=True) as con:
-            con.execute("UPDATE memos SET ask_ok=0")
-        self.assertEqual((await self.client.head(url)).status_code, 404)
-
-    async def test_live_sample_last_slot_and_withdrawal(self):
-        self.enterContext(patch.dict(os.environ, SPOOL_LIVE_APPROVED="1"))
-        self.demo_sources()
-        with store.db(write=True) as con:
-            con.executemany("INSERT INTO demo_runs VALUES (?, 'clips', 1, 'ok', 10)", [(i,) for i in range(149)])
-        def choose(items, kind, *, consent):
-            self.assertEqual((kind, consent, [i["text"] for i in items]), ("sample", editor.NOTICE, ["Approved."]))
-            return [items[0]["id"]]
-        self.enterContext(patch("editor.select", side_effect=choose))
-        self.enterContext(patch("providers.search", side_effect=AssertionError("No authorized earlier memo")))
-        sample, = (await self.client.get("/api/demo/samples")).json()
-        response = await self.client.post("/api/demo/weave-sample", json={"mode":"live","sample_memo_id":sample["id"]})
+    async def test_story_spends_only_verified_credit(self):
+        self.fields.update(text0=(None, "Hello."), text_consent=(None, visitor.CORRECTION_NOTICE))
+        def choose(items, **settings):
+            self.assertEqual([row["text"] for row in items], ["Hello.", "Hi."])
+            budget.note("claude_input_tokens", 500)
+            budget.note("claude_output_tokens", 30)
+            budget.note("claude_sent"), budget.note("claude_told")
+            return [item["id"] for item in items]
+        with patch("providers.transcribe", return_value=[{"word": "Hi.", "start": .25, "end": .75}]), \
+                patch("editor.select", side_effect=choose):
+            response = await self.client.post("/api/story", files=self.fields)
         self.assertEqual(response.status_code, 200, response.text[:120])
-        self.assertNotIn("private_", response.text)
-        self.assertFalse(response.json()["cached"])
-        url = response.json()["audio_url"]
-        self.assertEqual((await self.client.get(url, headers={"Range":"bytes=1-3"})).status_code, 206)
-        self.assertEqual((await self.client.post("/api/demo/weave-clips", files=self.fields)).status_code, 429)
         with store.db(write=True) as con:
-            con.execute("UPDATE memos SET live_id='new-grant' WHERE id='new'")
-        self.assertEqual((await self.client.head(url)).status_code, 404)
+            self.assertEqual(budget.free_status(con, "claude")["used"], 1300)
+            self.assertEqual(budget.free_status(con, "deepgram")["used"], 4)
+            store.put(con, "budget_stop", True)
+        self.assertFalse((await self.client.get("/api/story")).json()["available"])
+        with patch("cut_client.normalize") as normalize:
+            self.assertEqual((await self.client.post("/api/story", files=self.fields)).status_code, 503)
+            normalize.assert_not_awaited()

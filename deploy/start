@@ -12,31 +12,29 @@ case "${1:-}" in
 esac
 
 if [ -f cutter.py ]; then
-  [ "$1" = cut ] && [ ! -f owner.py ] || exit 2
+  [ "$1" = cut ] && [ ! -f listener.py ] || exit 2
   app=cutter
 else
-  [ -f owner.py ] || exit 2
+  [ -f listener.py ] || exit 2
   if [ "$host" = 0.0.0.0 ]; then
-    # A private, operator-owned file shared by both desk services and exec jobs.
+    # A private, operator-owned file shared by the service and the setup job.
     set -a
     . ../desk.env
     set +a
-    case "${SPOOL_STUDIO_ORIGIN:-}" in https://edit--spool-editor--default--*.sprites.app) ;; *) exit 2 ;; esac
-    [ "${SPOOL_PUBLIC_ORIGIN:-}" = "https://http--${SPOOL_STUDIO_ORIGIN#https://edit--}" ] || exit 2
+    # Passkeys and the notes on people's devices belong to this one address.
+    case "${SPOOL_PUBLIC_ORIGIN:-}" in https://?*) ;; *) exit 2 ;; esac
   else
-    export SPOOL_PUBLIC_ORIGIN="http://127.0.0.1:$port" SPOOL_STUDIO_ORIGIN="http://127.0.0.1:$port"
-    export SPOOL_EDITOR_ENABLED=0 SPOOL_OWNER_APPROVED=0 SPOOL_PUBLIC_PRIVACY_VERIFIED=0
+    export SPOOL_PUBLIC_ORIGIN="http://localhost:$port"
+    export SPOOL_EDITOR_ENABLED=0 SPOOL_PUBLIC_PRIVACY_VERIFIED=0
     unset SPOOL_BOX_CONNECTION_ID SPOOL_CLAUDE_CONNECTION_ID SPOOL_DEEPGRAM_CONNECTION_ID SPOOL_PINECONE_CONNECTION_ID
   fi
   export SPOOL_LOCAL_PREVIEW=0 SPOOL_DATA="$(cd .. && pwd -P)/data"
   case "$1" in
     http) app=listener ;;
-    studio) app=owner; port=${port:-8081} ;;
-    job|erase)
+    job)
       [ "$host" = 0.0.0.0 ] || exit 2
-      script=$1; shift
-      [ "$script" = erase ] || script=jobs
-      exec "$python" -B "$script.py" "$@" ;;
+      shift
+      exec "$python" -B jobs.py "$@" ;;
     *) exit 2 ;;
   esac
 fi

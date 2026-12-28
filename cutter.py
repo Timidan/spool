@@ -258,6 +258,10 @@ def _edge(levels, quiet, word, neighbor, endpoint, keep=0, *, allow_word=False):
     # stay inside the selected word rather than borrowing adjacent speech.
     if allow_word and neighbor is not None and abs(neighbor - word) <= 4 * FRAME + 1:
         return word, "word"
+    if allow_word:
+        # The gap never goes quiet, so take its quietest moment.
+        return min(((sum(levels[i:i + 4]), (i + 2) * FRAME)
+                    for i in range((lo + FRAME - 1) // FRAME, hi // FRAME - 3)), default=(0, word))[1], "word"
     raise ValueError("No safe pause")
 
 

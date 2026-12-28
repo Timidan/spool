@@ -128,6 +128,9 @@ window.spoolDevice = (() => {
     return meta;
   }
 
+  // A note from the backup keeps its own ID. A note that is already here is never overwritten.
+  const restore = async (meta, blob) => append(meta, 0, await blob.arrayBuffer());
+
   function checkpoint(t) {
     const offset = t.saved;
     if (offset === t.used) return;
@@ -232,7 +235,7 @@ window.spoolDevice = (() => {
 
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop('hidden'); });
   window.addEventListener('pagehide', () => { if (active?.node) { active.why = 'hidden'; finish(active); } else stop('hidden'); });
-  return {open, list, read, remove, update, start, stop, recording: () => active?.meta,
+  return {open, list, read, remove, update, restore, start, stop, recording: () => active?.meta,
     saveStory: (blob, options) => save('story', blob, options),
     saveTake: (blob, options) => save('take', blob, options)};
 })();

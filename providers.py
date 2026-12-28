@@ -1,4 +1,4 @@
-"""Spool's desk-only Sprites 2 connectors. No provider credentials on the Sprite."""
+"""Spool's Sprites 2 connectors. No provider credentials on the Sprite."""
 
 import asyncio
 import hashlib
@@ -7,6 +7,7 @@ import logging
 import math
 import os
 import re
+import time
 
 import httpx
 
@@ -35,11 +36,28 @@ def _check(condition, message="Invalid provider response"):
         raise ProviderError(message)
 
 
-async def _request(url, *, method="GET", status=200, limit=4_000_000,
-                   audio=False, box_redirect=False, **kwargs):
+async def _request(url, *, method="GET", **kwargs):
+    """After a rest, Fly's gateway can sit on a call for 15 seconds and then answer 502, while the next one works at once.
+    So what is free and safe to repeat is asked again after a short silence. A paid request is sent once."""
+    free = method == "GET" or str(url).startswith(GATEWAY + "/pinecone/")
+    try:
+        async with asyncio.timeout(40):
+            for wait in (5, 30) if free else ():
+                try:
+                    return await _once(url, method=method, wait=wait, **kwargs)
+                except ProviderError as error:
+                    if error.status not in (502, 503, 504):
+                        raise
+                    await asyncio.sleep(.5)
+            return await _once(url, method=method, **kwargs)
+    except TimeoutError:
+        raise ProviderError("Connector unavailable or invalid response") from None
+
+
+async def _once(url, *, method, status=200, limit=4_000_000, audio=False, box_redirect=False, wait=30, **kwargs):
     """Bound both body and wall time. Never leak an upstream body, URL or header."""
     try:
-        async with asyncio.timeout(40), httpx.AsyncClient(trust_env=False, timeout=30) as client:
+        async with httpx.AsyncClient(trust_env=False, timeout=httpx.Timeout(30, read=wait)) as client:
             request = client.build_request(method, url, **kwargs)
             if method == "POST":
                 _check(int(request.headers["content-length"]) < 32_000_000, "Upload too large")
@@ -55,6 +73,13 @@ async def _request(url, *, method="GET", status=200, limit=4_000_000,
                     return await _request(target, limit=limit, audio=True)
                 if response.status_code != status:
                     code = response.status_code
+                    if code == 402 and str(url).startswith(GATEWAY + "/deepgram/"):
+                        budget.credit_declined("deepgram")
+                    if code in (400, 402) and str(url).startswith(GATEWAY + "/anthropic/"):
+                        # Some prepaid workspaces return a 400 for insufficient credit.
+                        prefix = b"" if code == 402 else await anext(response.aiter_bytes(4096), b"")
+                        if code == 402 or b"credit balance is too low" in prefix.lower():
+                            budget.credit_declined("claude")
                     raise ProviderError(f"Connector returned HTTP {code}", code)
                 body = bytearray()
                 async for part in response.aiter_bytes():
@@ -67,8 +92,37 @@ async def _request(url, *, method="GET", status=200, limit=4_000_000,
         value = json.loads(body)
         _check(isinstance(value, dict))
         return value
-    except (httpx.HTTPError, httpx.InvalidURL, TimeoutError, ValueError, KeyError, RecursionError):
+    except httpx.TimeoutException:
+        raise ProviderError("Connector unavailable or invalid response", 504) from None
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError, KeyError, RecursionError):
         raise ProviderError("Connector unavailable or invalid response") from None
+
+
+_waking = None
+
+
+async def _until(call, seconds):
+    ends = time.monotonic() + seconds
+    while True:
+        try:
+            return await call()
+        except ProviderError:
+            if time.monotonic() > ends:
+                raise
+            await asyncio.sleep(3)
+
+
+def wake():
+    """After a long rest, calls out of a Sprite hang or fail for a while. Something free asks until they work again."""
+    global _waking
+    _waking = asyncio.create_task(_until(ensure_index, 90))
+    return asyncio.gather(_waking, _until(folder, 400), return_exceptions=True)
+
+
+async def awake():
+    """A paid request is sent once, so it waits until a free one has come back."""
+    if _waking and not _waking.done():
+        await asyncio.wait([_waking], timeout=45)
 
 
 async def _gateways():
@@ -107,6 +161,9 @@ async def _gateway(provider):
     route = (await _gateways()).get(provider)
     _check(route, f"{provider} connector missing or ambiguous")
     return route
+
+
+_vault = {}
 
 
 def _box_id(value):
@@ -152,44 +209,24 @@ async def _items(base, parent):
         params["marker"] = marker
 
 
-async def folders(*, create=False):
-    """Resolve exact folder names. Creation is an explicit owner setup step."""
-    base = await _gateway("box")
-    result = {}
-    parent = "0"
-    for names in (("Spool",), ("Inbox", "Archive", "Drafts", "Published")):
-        async for item in _items(base, parent):
-            if item["type"] == "folder" and item.get("name") in names:
-                name = item["name"]
-                _check(name not in result and isinstance(item.get("parent"), dict)
-                       and item["parent"].get("id") == parent, "Ambiguous Box folder")
-                result[name] = item["id"]
-        for name in names:
-            if name in result:
-                continue
-            if not create:
-                if name == "Archive":
-                    continue
-                raise ProviderError(f"Missing Box folder: {name}")
+async def folder(*, create=False):
+    """The one Box folder that holds locked copies. Only setup may create it."""
+    if not create and "id" in _vault:
+        return _vault["id"]
+    base, parent = await _gateway("box"), "0"
+    for name in ("Spool", "Vault"):
+        found = [item["id"] async for item in _items(base, parent)
+                 if item["type"] == "folder" and item.get("name") == name]
+        _check(len(found) <= 1, "Ambiguous Box folder")
+        if not found:
+            _check(create, f"Missing Box folder: {name}")
             item = await _request(base + "/2.0/folders", method="POST", status=201,
                                   json={"name": name, "parent": {"id": parent}})
-            _check(item.get("type") == "folder" and item.get("name") == name and
-                   isinstance(item.get("parent"), dict) and item["parent"].get("id") == parent)
-            result[name] = _box_id(item.get("id"))
-        parent = result["Spool"]
-    return result
-
-
-async def list_files(folder_id):
-    files = []
-    try:
-        async for entry in _items(await _gateway("box"), folder_id):
-            if entry["type"] == "file":
-                files.append(_box_file(entry, folder_id))
-    except BaseException as exc:
-        exc.partial_files = files
-        raise
-    return files
+            _check(item.get("type") == "folder" and item.get("name") == name)
+            found = [_box_id(item.get("id"))]
+        parent, = found
+    _vault["id"] = parent
+    return parent
 
 
 def _verify_content(file, audio):
@@ -207,17 +244,20 @@ async def download(file):
     return audio
 
 
-async def upload(folder_id, name, audio):
-    _check(audio and re.fullmatch(r"[a-zA-Z0-9_.-]+\.mp3", name), "Invalid draft")
-    attrs = json.dumps({"name": name, "parent": {"id": _box_id(folder_id)}})
-    fields = [("attributes", (None, attrs)), ("file", (name, audio, "audio/mpeg"))]
-    result = await _request(await _gateway("box") + "/upload/files/content", method="POST",
+async def upload(name, data, *, replace=None):
+    """Store a locked file, or put new bytes over one that is there. Box offers this connector no delete."""
+    _check(data and re.fullmatch(r"[0-9a-f]{32}\.spool", name), "Invalid locked file")
+    parent = replace["parent"]["id"] if replace else await folder()
+    attrs = json.dumps({"name": name} if replace else {"name": name, "parent": {"id": _box_id(parent)}})
+    fields = [("attributes", (None, attrs)), ("file", (name, data, "application/octet-stream"))]
+    path = f"/upload/files/{_box_id(replace['id'])}/content" if replace else "/upload/files/content"
+    result = await _request(await _gateway("box") + path, method="POST",
                             status=201, files=fields, params={"fields": BOX_FIELDS})
     entries = result.get("entries")
     _check(isinstance(entries, list) and len(entries) == 1)
-    file = _box_file(entries[0], folder_id)
-    _check(file["name"] == name)
-    _verify_content(file, audio)
+    file = _box_file(entries[0], parent)
+    _check(file["name"] == name and (not replace or file["id"] == replace["id"]))
+    _verify_content(file, data)
     return file
 
 
@@ -232,6 +272,7 @@ async def transcribe(audio, content_type, language="auto", *, duration_s):
     content_type = content_type.partition(";")[0].strip().lower()
     _check(re.fullmatch(r"(audio/[a-z0-9.+-]+|video/(mp4|webm))", content_type),
            "Unsupported audio type")
+    await awake()
     result = await _request(
         await _gateway("deepgram") + "/v1/listen", method="POST", content=audio,
         headers={"Content-Type": content_type},
@@ -255,7 +296,12 @@ async def transcribe(audio, content_type, language="auto", *, duration_s):
             _check(isinstance(text, str) and text.strip() and _number(start) and _number(end))
             # Nova can place the final word's end in padding past the actual clip.
             if index == len(timings) - 1:
+                if start >= duration:
+                    break   # it begins where the sound stops, so there is none of it to keep
                 end = min(end, duration)
+            # On automatic language it can also let a word run into the next one. It ends where that one begins.
+            if words and words[-1]["start"] < start < words[-1]["end"]:
+                words[-1]["end"] = start
             _check((words[-1]["end"] if words else 0) <= start < end <= duration,
                    "Invalid speech timing")
             words.append({"word": text, "start": start, "end": end})
@@ -320,7 +366,7 @@ async def index_sentences(rows):
 
 
 async def delete_sentences(ids):
-    """Only explicit Spool document IDs from a reviewed erasure plan."""
+    """Only explicit Spool document IDs."""
     if not ids:
         return
     _check(all(isinstance(i, str) and re.fullmatch(r"[0-9a-f]{32}", i) for i in ids),
@@ -333,7 +379,7 @@ async def delete_sentences(ids):
 
 
 async def verify_removal(ids):
-    """Check only the reviewed IDs, without retrieving transcript content."""
+    """Check only these IDs, without retrieving content."""
     if not ids:
         return
     base = await _gateway("pinecone")
@@ -352,15 +398,15 @@ async def search(text, versions):
     base = await _gateway("pinecone")
     await _index(base)
     data = await _request(base + PC_DOCUMENTS + "/search", method="POST", headers=PC_HEADERS,
-                          json={"top_k": 5, "include_fields": ["version"],
+                          json={"top_k": 12, "include_fields": ["version"],
                                 "filter": {"version": {"$in": versions}},
                                 "score_by": [{"type": "embed", "fields": ["text"], "query": text}]})
     budget.note("pinecone_searches")
     _check(isinstance(data.get("matches"), list))
-    ids = []
+    found = []
     for match in data["matches"]:
         _check(isinstance(match, dict) and match.get("version") in versions
                and isinstance(match.get("_id"), str) and match["_id"]
                and _number(match.get("_score")), "Unexpected Pinecone match")
-        ids.append(match["_id"])
-    return ids
+        found.append((match["version"], match["_id"], match["_score"]))
+    return found

@@ -13,29 +13,39 @@
   const dark = () => root.dataset.theme === 'dark';
 
   // Measured from the recordings: loudness six times a second, and where each kept passage sits.
-  const total = 27.585;
-  const story = [56,94,84,52,59,59,3,45,64,59,90,75,65,46,39,39,44,42,25,33,56,50,20,76,67,35,42,49,20,18,1,0,0,56,66,77,57,48,50,47,32,21,7,69,79,79,54,73,38,39,36,25,1,1,47,66,51,56,67,47,53,43,64,78,79,55,39,40,27,32,35,34,41,29,8,1,0,12,89,93,88,56,38,41,20,15,73,72,54,9,54,35,68,48,2,71,74,65,62,52,38,52,46,38,69,46,23,40,25,2,1,11,100,53,65,49,47,47,54,51,55,27,12,77,42,50,77,69,30,42,34,37,28,2,1,69,77,65,42,71,58,40,70,29,9,86,77,43,50,47,35,10,1,21,79,66,58,35,33,73,71,53,41,30,9].map(n => n/100);
+  const total = 27.14;
+  const story = [5,64,77,69,76,74,42,81,74,79,17,15,7,38,73,94,59,63,77,51,67,69,10,6,2,22,18,69,70,80,50,26,1,64,64,96,79,16,0,13,70,67,63,85,89,93,26,0,0,17,49,48,55,91,49,7,0,0,27,47,89,88,62,79,50,88,87,86,42,37,59,77,70,77,62,69,51,2,0,6,22,83,95,70,96,96,80,96,92,72,23,0,0,0,7,69,75,72,59,73,70,13,0,10,84,96,66,75,70,52,8,8,6,70,64,79,85,81,41,14,85,57,87,69,79,55,0,0,3,95,65,63,68,0,2,5,4,77,55,70,11,8,65,56,62,64,50,7,6,5,80,86,41,0,0,0,75,70,51,96,89,23,5].map(n => n/100);
+  // skip is a stretch the story left out from the middle of a note. The coil leaves it out too.
   const notes = [
-    {length:20.523, keep:[6.144,13.269], at:[0,7.125], levels:[75,96,19,75,46,19,55,35,47,33,39,32,11,1,1,46,90,81,45,51,48,29,53,33,60,70,59,69,48,32,32,53,70,52,58,25,13,68,94,84,32,63,55,2,58,66,55,89,75,58,45,43,34,49,35,28,32,57,50,16,80,62,39,41,47,20,17,1,0,0,59,68,74,59,47,51,41,33,19,3,72,72,81,67,29,32,64,54,37,25,17,2,1,26,82,38,67,72,70,72,67,57,34,56,57,29,38,19,1,1,59,91,57,60,81,39,66,56,44,30,39,30,11]},
-    {length:20.417, keep:[6.462,14.42], at:[7.125,15.083], levels:[52,65,82,68,65,10,70,44,45,66,67,28,29,40,47,39,27,8,1,0,49,71,57,61,73,56,70,69,45,67,54,42,41,35,34,25,51,23,11,69,67,80,68,63,53,36,43,26,17,1,1,77,21,49,79,32,59,51,53,74,85,48,59,20,43,19,35,42,39,25,28,1,1,4,61,93,92,79,36,43,39,8,53,73,68,36,9,76,82,74,85,61,40,40,55,49,63,42,31,37,23,11,1,1,57,72,75,61,54,60,36,50,32,55,31,86,48,59,47,58,29,17,15]},
-    {length:19.35, keep:[6.848,19.35], at:[15.083,27.585], levels:[54,76,61,49,66,58,65,37,48,36,39,3,55,47,69,37,57,37,51,26,55,21,22,0,0,28,85,82,48,70,76,66,64,51,52,55,41,54,51,29,8,54,35,72,39,13,74,71,70,60,49,44,47,49,34,72,40,25,41,20,1,1,41,99,52,64,47,43,49,54,48,56,23,12,80,50,38,80,66,29,42,35,36,28,1,1,69,77,68,35,72,56,41,70,27,8,88,76,41,51,46,33,9,1,29,78,66,58,35,33,73,70,53,41,30,9]},
+    {length:19.114, keep:[8.68,12.84], at:[0,4.16], levels:[0,15,75,62,37,31,25,27,39,47,82,78,69,12,3,0,3,0,0,0,0,43,67,85,55,69,48,10,15,8,3,34,88,58,66,87,54,52,28,64,75,68,96,77,66,70,57,68,37,20,11,7,2,45,73,92,90,96,52,85,50,59,17,10,4,14,56,94,73,61,90,48,45,58,9,4,2,1,46,96,88,41,93,45,67,38,33,5,3,2,6,95,96,79,10,8,3,2,90,88,93,83,82,58,49,85,33,59,41,35,2,0,0,0,0]},
+    {length:13.562, skip:[4.2,8.6], keep:[0.2,9.26], at:[4.16,13.22], levels:[0,15,15,55,70,68,76,22,5,23,65,96,82,20,0,7,67,74,58,81,90,96,47,3,0,31,41,44,87,91,26,6,0,0,34,43,95,77,62,60,69,83,96,80,15,41,58,82,65,78,53,79,32,2,0,59,59,15,63,63,75,79,70,73,90,31,1,9,27,75,28,84,74,56,79,71,29,0,0,0,0]},
+    {length:14.59, skip:[2.46,4.92], keep:[0.04,13.96], at:[13.22,27.14], levels:[4,30,65,88,60,87,92,64,80,96,62,13,0,0,0,6,61,96,83,44,84,57,8,2,30,93,86,44,58,67,34,6,6,21,59,71,94,88,94,14,48,71,36,88,48,96,35,0,0,52,94,56,82,67,2,3,4,13,79,82,70,8,7,78,62,54,59,36,5,5,5,93,72,18,0,0,49,61,79,57,95,83,19,5,6,3,0]}
   ];
   for (const note of notes) note.levels = note.levels.map(n => n/100);
   let colors = [];
+  const without = (skip,t) => skip ? t-clamp(t-skip[0],0,skip[1]-skip[0]) : t;
   const sourceAt = t => notes.findIndex(note => t < note.at[1]-.001);
+
+  // Someone who has a Spool on this device goes back to it.
+  try {
+    if (localStorage.getItem('spool-spoken')) {
+      document.querySelector('.open').textContent = document.querySelector('.button.primary span').textContent = 'Open your Spool';
+      document.querySelector('a.mic').setAttribute('aria-label','Open your Spool');
+    }
+  } catch {}
 
   // ---- the bar
   const mast = document.querySelector('.mast');
   coast.toggle($('motion'));
 
   // ---- sound
-  const audio = $('audio'), raw = $('raw'), seek = $('seek');
+  const audio = $('audio'), raw = $('raw'), told = $('nightSound'), seek = $('seek');
   const lines = all('.lines [data-at]'), now = $('now');
   const lineAt = t => lines.findLast(line => t >= Number(line.dataset.at)) || lines[0];
   let heard = 0;                          // audio clock, smoothed between timeupdate events
   const speaking = () => !audio.paused && !audio.ended;
   const failed = error => { if (error.name !== 'AbortError') $('audioError').textContent = 'Couldn’t play the example. Press play to try again.'; };
-  const start = () => { $('audioError').textContent = ''; raw.pause(); audio.play().catch(failed); };
+  const start = () => { $('audioError').textContent = ''; raw.pause(); told.pause(); audio.play().catch(failed); };
   function read() {
     const t = audio.currentTime, on = speaking(), line = lineAt(t);
     if (now.textContent !== line.textContent) {
@@ -64,22 +74,24 @@
   audio.onended = () => { audio.currentTime = 0; state(); };
   $('hear').onclick = $('toggle').onclick = () => speaking() ? audio.pause() : start();
   seek.oninput = () => { audio.currentTime = heard = seek.valueAsNumber; read(); wake(); };
-  const rawButtons = all('.coil');
-  let rawNote = -1;
-  rawButtons.forEach((button,i) => button.onclick = () => {
-    if (rawNote === i && !raw.paused) return raw.pause();
-    audio.pause();
-    if (rawNote !== i) { raw.src = '/note-'+(i+1)+'.mp3'; rawNote = i; }
+  const rawButtons = all('.coil'), samples = all('[data-note]');
+  let rawFrom;
+  for (const button of samples) button.onclick = () => {
+    if (rawFrom === button && !raw.paused) return raw.pause();
+    audio.pause(); told.pause();
+    if (rawFrom !== button) { raw.src = '/note-'+button.dataset.note+'.mp3'; rawFrom = button; }
     raw.play().catch(failed);
-  });
+  };
   raw.onplay = raw.onpause = raw.onended = () => {
-    rawButtons.forEach((button,i) => {
-      const on = i === rawNote && !raw.paused;
+    for (const button of samples) {
+      const on = button === rawFrom && !raw.paused;
       button.classList.toggle('playing',on);
-      button.setAttribute('aria-label',(on ? 'Pause ' : 'Play ')+button.textContent.trim());
-    });
+      button.setAttribute('aria-label',(on ? 'Pause ' : 'Play ')+(button.dataset.name || button.textContent.trim()));
+    }
     wake();
   };
+  // How much of a note has been played, while it is the one that was tapped.
+  const heardOf = button => rawFrom === button && raw.currentTime > 0 && !raw.ended ? raw.currentTime : null;
 
   // ---- the first screen: the scarf writes the line under "voice", and the story travels along it
   const pick = (w,h) => w/h <= .72 ? 'tall' : w/h <= 1.05 ? 'square' : 'wide';
@@ -182,7 +194,7 @@
       const k = film ? clamp((p-UNWIND[0]-i*.02)/(UNWIND[1]-UNWIND[0]-.04)) : 0;
       if (k >= 1) return line(note,i);
       // Each winds itself up as it comes into view; picking dims what the story leaves out.
-      const drawn = film ? ease(enter*1.8-i*.25) : 1, played = rawNote === i && raw.currentTime > 0 && !raw.ended ? raw.currentTime/note.length : 1;
+      const drawn = film ? ease(enter*1.8-i*.25) : 1, at = heardOf(rawButtons[i]), played = at === null ? 1 : without(note.skip,at)/note.length;
       ctx.save(); ctx.translate(place.coils[i].x,place.coils[i].y); ctx.rotate((drawn-1)*2.4); ctx.translate(-place.coils[i].x,-place.coils[i].y);
       coil(note,i,k,(s,kept) => s > drawn ? 0 : (s > played ? .35 : 1)*(kept ? 1 : mix(1,.16,chosen)*(1-ease(k*4))));
       ctx.restore();
@@ -191,27 +203,116 @@
     if (told) { ctx.fillStyle = token('--ink'); ctx.beginPath(); ctx.roundRect(end.x-end.w/2+end.w*at-1.5,end.y-end.h/2-4,3,end.h+8,1.5); ctx.fill(); }
   }
 
-  // ---- where the notes go: the thread passes each stop with a turn around it
-  const route = document.querySelector('.route'), line = $('line'), linePath = line.querySelector('path');
-  let lineLength = 0, stops = [];
-  function layLine() {
-    const w = line.clientWidth, top = route.getBoundingClientRect().top, r = w > 60 ? 15 : 10, x = w*.42;
-    stops = all('h3',route).map(h => { const b = h.getBoundingClientRect(); return b.top-top+Math.min(b.height,w > 60 ? 46 : 32)/2; });
-    const through = [[x,Math.max(-r*4,stops[0]-r*6)]];
-    stops.forEach((stop,i) => {
-      const before = i ? stops[i-1]+r*2 : through[0][1], side = i%2 ? 1 : -1;
-      if (i) through.push([x+side*w*.13,mix(before,stop,.38)],[x-side*w*.08,mix(before,stop,.7)]);
-      through.push(...loop(x,stop,r,-.04,1.1,r*.12),[x+r*.3,stop+r*2.4]);
+  // ---- one night, run for real: Spool gets five days and nobody tells it which belong together
+  const bed = $('night'), yarnAtNight = bed.querySelector('.yarn'), turns = all('.turn',bed), reel = bed.querySelector('.reel'), line = reel.querySelector('.wave'), words = $('nightWords');
+  // The five sample notes in full, measured like the ones above.
+  const week = [
+    {length:19.114, levels:[0,15,71,57,34,29,23,25,38,50,78,74,65,12,0,0,0,0,0,0,0,39,64,81,51,64,44,11,15,0,0,30,84,58,63,83,50,48,25,60,72,66,93,73,61,65,52,64,34,18,12,0,0,41,69,87,85,96,50,81,48,55,16,11,0,14,52,90,69,57,85,50,41,54,0,0,0,0,42,95,84,37,89,45,62,34,30,0,0,0,0,90,96,75,0,0,0,0,86,90,89,79,79,56,50,81,30,55,53,32,0,0,0,0,0]},
+    {length:17.962, levels:[0,15,15,53,69,66,75,22,0,23,63,96,81,36,0,0,66,72,64,80,89,96,51,0,0,0,15,23,56,54,75,73,60,56,68,70,53,90,49,23,14,79,73,81,70,83,50,96,54,0,0,0,30,41,42,86,90,25,0,0,0,36,41,95,76,62,58,67,82,96,79,15,40,57,81,63,77,51,78,30,0,0,57,56,15,62,62,74,78,69,72,90,29,0,11,26,73,39,83,73,54,78,70,27,0,0,0,0]},
+    {length:17.050, levels:[0,27,60,83,55,83,87,59,75,92,57,31,0,0,0,0,54,24,92,74,18,56,13,66,48,80,58,0,0,0,0,57,94,78,47,80,55,26,16,36,88,82,41,54,62,31,0,0,20,55,66,90,83,89,13,44,66,32,84,44,92,31,0,0,48,90,55,79,62,0,0,0,13,75,79,65,0,0,73,60,50,55,33,0,0,0,89,67,17,0,0,45,58,75,58,90,78,18,0,0,0,0]},
+    {length:9.597, levels:[74,60,24,0,59,93,76,82,65,96,80,79,78,77,38,15,54,88,64,68,39,0,12,58,85,62,80,77,85,74,68,42,63,26,0,0,73,69,77,70,75,40,21,12,53,96,53,89,88,67,89,66,55,75,87,50,14,0]},
+    {length:9.792, levels:[58,71,69,78,79,66,55,28,0,0,0,0,0,0,45,62,81,62,86,66,74,75,41,37,0,0,0,49,79,70,91,60,91,90,64,13,0,0,0,0,0,41,61,62,96,57,83,48,17,0,0,30,51,69,54,68,34,37,0]},
+  ];
+  for (const note of week) note.levels = note.levels.map(n => n/100);
+  const tints = ['#8fb1ff','#c3a0f5','#ffc457','#f29be0','#4fd3b8'];
+  const above = coast.mount(bed.querySelector('.scenery'),{choose:pick,focus,dusk:1});
+  const isoOf = ago => { const day = new Date(); day.setUTCDate(day.getUTCDate()-ago); return day.toISOString().slice(0,10); };
+  const lit = turns.map(() => 1), goal = turns.map(() => 1);
+  let tale2, unwound = 0, running = false, toldNow = -1;
+  turns.forEach((button,i) => {
+    button.dataset.day = isoOf(button.dataset.ago);
+    button.querySelector('span').textContent = window.spoolNight.dayOf(button.dataset.day);
+    button.setAttribute('aria-label','Play '+button.dataset.name);
+    button.style.setProperty('--from',tints[i]);
+  });
+  const only = keep => turns.forEach((button,i) => { goal[i] = keep(button) ? 1 : .3; });
+  function drawNight() {
+    if (!turns.length || !reel.clientWidth) return;
+    const ctx = fresh(yarnAtNight), base = bed.getBoundingClientRect(), small = phone.matches, box = line.getBoundingClientRect(), long = box.width;
+    const swift = coast.moving() ? .09 : 1;
+    if (tale2) unwound = Math.min(1,unwound+(coast.moving() ? .011 : 1));
+    turns.forEach((button,i) => {
+      lit[i] = mix(lit[i],goal[i],swift);
+      const at = button.querySelector('i').getBoundingClientRect(), {levels, length} = week[button.dataset.note-1];
+      const where = {x:at.left-base.left+at.width/2, y:at.top-base.top+at.height/2, r:at.width*.2, gap:at.width*.058, amp:at.width*.036, line:small ? 2 : 3, pitch:small ? 3.6 : 5.4, turns:turnsOf(length)*1.5, color:tints[i]};
+      const heardAt = heardOf(button);
+      const parts = tale2 ? tale2.parts.filter(part => part.file === 'note-'+button.dataset.note+'.mp3') : [];
+      if (unwound < 1) wind(ctx,levels,{...where, alpha:s => (heardAt !== null && s > heardAt/length ? .35 : 1)*lit[i]*(tale2 ? 1-ease(unwound*3) : 1)});
+      // What it kept leaves the spool and lies down where it is heard in the story.
+      for (const part of parts) {
+        const a = part.from_s/length, b = part.to_s/length, wide = long*(part.end_s-part.start_s)/tale2.duration_s/(b-a);
+        const from = long*part.start_s/tale2.duration_s, gone = told.currentTime > 0 ? told.currentTime : tale2.duration_s;
+        wind(ctx,levels,{...where, k:unwound, alpha:s => s < a || s > b ? 0 : part.start_s+(s-a)/(b-a)*(part.end_s-part.start_s) > gone ? .4 : 1,
+          to:{x:box.left-base.left+from-wide*a, y:box.top-base.top+box.height/2, w:wide, h:box.height}});
+      }
     });
-    linePath.setAttribute('d','M'+path(through,4).points.map(([px,py]) => px.toFixed(1)+' '+py.toFixed(1)).join('L'));
-    lineLength = linePath.getTotalLength();
-    linePath.style.strokeDasharray = lineLength;
+    if (tale2 && told.currentTime > 0) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.roundRect(box.left-base.left+long*told.currentTime/tale2.duration_s-1.5,box.top-base.top-4,3,box.height+8,1.5); ctx.fill(); }
   }
-  function drawLine() {
-    const box = route.getBoundingClientRect();
-    const at = reduced.matches ? 1 : clamp((innerHeight*.72-box.top)/box.height);
-    linePath.style.strokeDashoffset = lineLength*(1-at);
+  above.onframe = drawNight; 
+  // On a phone the camera looks up once the night begins, so the words have the sky to themselves.
+  let dreaming = false;
+  const raise = now => above.look(bed.clientHeight*(!phone.matches ? .1 : dreaming ? .44 : .06),now);
+  above.onresize = () => { raise(!dreaming); drawNight(); };
+  function followNight() {
+    if (!tale2) return;
+    const i = tale2.parts.findLastIndex(part => told.currentTime >= part.start_s), part = tale2.parts[Math.max(0,i)];
+    $('nightSeek').value = told.currentTime;
+    $('nightSeek').setAttribute('aria-valuetext',Math.floor(told.currentTime)+' of '+Math.round(tale2.duration_s)+' seconds');
+    if (i === toldNow) return;
+    toldNow = i;
+    words.textContent = part.text;
+    words.style.setProperty('--from',tints[turns.findIndex(button => part.file === 'note-'+button.dataset.note+'.mp3')]);
+    if (i >= 0 && coast.moving()) words.animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:340,easing:'cubic-bezier(.2,.8,.24,1)'});
   }
+  told.ontimeupdate = () => { followNight(); if (!coast.moving()) drawNight(); };
+  told.onplay = told.onpause = () => { const on = !told.paused && !told.ended; $('nightPlay').classList.toggle('playing',on); $('nightPlay').setAttribute('aria-label',(on ? 'Pause' : 'Play')+' the story'); followNight(); };
+  told.onended = () => { told.currentTime = 0; told.onpause(); };
+  $('nightSeek').oninput = event => { told.currentTime = event.target.valueAsNumber; followNight(); drawNight(); };
+  $('nightPlay').onclick = () => { if (!told.paused) return told.pause(); audio.pause(); raw.pause(); told.play().catch(() => { $('nightNote').textContent = 'Couldn’t play the story. Press play to try again.'; }); };
+  const swap = (node,text) => { node.textContent = text; if (coast.moving()) node.animate([{opacity:0,transform:'translateY(12px)'},{opacity:1,transform:'none'}],{duration:520,easing:'cubic-bezier(.2,.8,.24,1)'}); };
+  async function runNight() {
+    if (running) return;
+    running = true;
+    dreaming = true; raise();
+    const button = $('runNight'), note = $('nightNote'), label = button.querySelector('span'), seen = new Set();
+    let tell = window.spoolNight.teller($('nightSteps'),coast.moving), missed = false;
+    raw.pause(); audio.pause(); told.pause(); told.removeAttribute('src');
+    if (tale2) { tale2 = null; unwound = 0; toldNow = -1; $('nightTitle').textContent = 'While you sleep, Spool listens.'; }
+    $('why').textContent = ''; line.hidden = $('nightPlay').hidden = words.hidden = true; reel.classList.remove('spun');
+    note.textContent = 'Sample week, synthetic voice. The night is real.';
+    button.hidden = false; button.setAttribute('aria-disabled','true'); label.textContent = 'Listening…';
+    only(() => false); drawNight();
+    try {
+      const response = await fetch('/api/night/sample',{method:'POST', cache:'no-store', redirect:'error', signal:AbortSignal.timeout(110000)});
+      if (!response.ok) throw Object.assign(new Error((await response.json().catch(() => ({}))).detail),{name:'Refused'});
+      const end = await window.spoolNight.follow(response,step => {
+        if (step.do === 'replay') { note.textContent = 'Sample week, synthetic voice. This is the last real night, from '+new Date(step.when).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+'.'; seen.clear(); only(() => false); tell = window.spoolNight.teller($('nightSteps'),coast.moving); return; }
+        if (step.do === 'read') seen.add(step.day);
+        only(own => step.do === 'cut' || step.do === 'made' ? step.days.includes(own.dataset.day) : seen.has(own.dataset.day));
+        tell(step); drawNight();
+      });
+      if (end.outcome === 'story') {
+        told.src = URL.createObjectURL(new Blob([Uint8Array.from(atob(end.audio_base64),c => c.charCodeAt(0))],{type:'audio/mpeg'}));
+        swap($('nightTitle'),end.title); swap($('why'),end.why);
+        line.hidden = $('nightPlay').hidden = words.hidden = false; reel.classList.add('spun');
+        $('nightSeek').max = end.duration_s; button.hidden = true;
+        tale2 = end; followNight(); drawNight(); above.sync();
+        $('nightPlay').focus({preventScroll:true});
+      } else { only(() => true); swap($('nightTitle'),end.outcome === 'question' ? end.question : 'Nothing tonight.'); }
+    } catch (error) {
+      only(() => true);
+      note.textContent = (error.name === 'Refused' && error.message || 'Spool couldn’t be reached.')+' The story above plays without it.'; missed = true;
+    }
+    label.textContent = missed ? 'Try again' : 'Watch another'; button.removeAttribute('aria-disabled');
+    running = false; drawNight();
+  }
+  $('runNight').onclick = runNight;
+
+  // ---- who helps: the logos move while they are on screen
+  const cards = all('.card');
+  const live = card => card.toggleAttribute('data-live',!!card.seen && coast.moving());
+  const onstage = new IntersectionObserver(seen => { for (const {target,isIntersecting} of seen) { target.seen = isIntersecting; live(target); } });
+  for (const card of cards) onstage.observe(card);
 
   // ---- the end of the day
   const dusk = document.querySelector('.dusk'), view = dusk.querySelector('.view'), duskRope = view.querySelector('.rope');
@@ -287,11 +388,11 @@
   const grounds = all('[data-ground]');
   function bar() {
     const ground = grounds.findLast(g => g.getBoundingClientRect().top <= 40) || grounds[0];
-    const painted = ground === heroStage || ground === dusk;
+    const painted = ground === heroStage || ground === dusk || ground === bed;
     const night = ground.dataset.ground === 'night' || ground === dusk && nightAt(mast) || dark() && painted;
     mast.dataset.on = night ? 'night' : ground.dataset.ground;
     // Over the hills the bar needs a ground of its own.
-    mast.toggleAttribute('data-solid',painted && ground.getBoundingClientRect().bottom < innerHeight*.66 || ground.dataset.ground === 'night');
+    mast.toggleAttribute('data-solid',painted && ground.getBoundingClientRect().bottom < innerHeight*.66 || ground.dataset.ground === 'night' && !painted);
     mast.toggleAttribute('data-past',heroStage.getBoundingClientRect().bottom < innerHeight*.35);
   }
   let frame;
@@ -300,16 +401,16 @@
     if (speaking()) { read(); if (hero.at && heroStage.getBoundingClientRect().bottom <= 0) heard = audio.currentTime; }
     else heard = audio.currentTime;
     if (!reduced.matches) clouds.forEach((cloud,i) => { cloud.style.translate = (p*(i ? -16 : 11)).toFixed(2)+'vw 0'; });
-    act(); drawYarn(); drawLine(); fall(); bar();
+    act(); drawYarn(); fall(); bar();
     if (!coast.moving()) drawHero(hero.time);
     if (speaking() || !raw.paused) wake();
   }
   function wake() { frame ||= requestAnimationFrame(step); }
-  function relay() { measure(); act(); layScarf(); layLine(); layDusk(); wake(); }
+  function relay() { measure(); act(); layScarf(); layDusk(); wake(); }
   addEventListener('scroll',wake,{passive:true});
   addEventListener('resize',relay);
-  reduced.addEventListener('change',relay);
-  $('motion').addEventListener('click',wake);
+  reduced.addEventListener('change',() => { cards.forEach(live); relay(); });
+  $('motion').addEventListener('click',() => { cards.forEach(live); wake(); });
   new MutationObserver(() => {
     hero.night(dark() ? 1 : 0); if (dark()) evening.night(1);
     colors = [0,1,2].map(i => token('--note-'+i)); wake();

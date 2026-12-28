@@ -90,3 +90,13 @@ class CutterTest(unittest.IsolatedAsyncioTestCase):
         span = dict(start_s=.30001, prev_end_s=.30002, end_s=.7, next_start_s=None, allow_word_edges=True)
         with self.assertRaisesRegex(ValueError, "Overlapping speech"):
             cutter._extract(array("h", [1]) * cutter.RATE, [], 0, span)
+
+    def test_private_cut_takes_the_quietest_moment_of_a_loud_gap(self):
+        # 200 ms between two words, 10 dB over the quiet level, softest near its end.
+        levels = [3000] * 10 + [700, 680, 660, 640, 620, 400, 390, 380, 370, 600] + [3000] * 10
+        word, neighbor = 20 * cutter.FRAME, 10 * cutter.FRAME
+        with self.assertRaisesRegex(ValueError, "No safe pause"):
+            cutter._edge(levels, 200, word, neighbor, 0)
+        sample, boundary = cutter._edge(levels, 200, word, neighbor, 0, allow_word=True)
+        self.assertEqual((sample, boundary), (17 * cutter.FRAME, "word"))
+        self.assertTrue(neighbor <= sample <= word)

@@ -1,4 +1,5 @@
 """Desk side of the private cutter protocol. Never invoke a decoder here."""
+import asyncio
 import json
 import math
 
@@ -7,6 +8,9 @@ from python_multipart import MultipartParser
 from python_multipart.multipart import parse_options_header
 
 CUTTER = "http://cut--spool-cutter.sprite.internal"
+# Public stories can overlap during transcription and selection. The cutter
+# has one CPU and accepts just one render/analysis at a time.
+_cutter_slot = asyncio.Lock()
 RATE = 32_000
 MAX_REQUEST = 64 * 1024 * 1024
 MAX_REPLY = 11 * 1024 * 1024
@@ -174,6 +178,7 @@ def _check(metadata, spans):
 async def _render(path, spans, **kwargs):
     try:
         async with (
+            _cutter_slot,
             httpx.AsyncClient(trust_env=False, timeout=55) as client,
             client.stream("POST", CUTTER + path, **kwargs) as response,
         ):

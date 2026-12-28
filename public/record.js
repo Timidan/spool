@@ -24,13 +24,14 @@
   }
   const list = (dl, details) => dl.replaceChildren(...Object.entries(details).flatMap(([label,value]) => [node('dt',label),node('dd',String(value))]));
   let dismiss;
-  function status(text, error = false, el = $('message')) {
+  function status(text, error = false, el = $('message'), act) {
     el.textContent = text;
+    if (act) el.append(act);
     el.classList.toggle('error', error);
     if (el !== $('message')) return;
     clearTimeout(dismiss);
     if (!text || error) return;
-    const fade = () => { dismiss = setTimeout(() => { el.textContent = ''; }, 2800 + text.length*30); };
+    const fade = () => { dismiss = setTimeout(() => { el.textContent = ''; }, act ? 9000 : 2800 + text.length*30); };
     if (document.hidden) document.addEventListener('visibilitychange',fade,{once:true}); else fade();
   }
   // Anything that couldn't be stored stays on the page with its own download.
@@ -59,7 +60,7 @@
       const segments = text.segments().map(part => ({...part})), fields = {transcript:text.text(), edited:true};
       if (Number.isFinite(segments[0]?.start_s)) fields.segments = segments;
       Object.assign(item,fields);
-      device.update(item.id,fields).catch(() => unsaved(fields.transcript));
+      device.update(item.id,fields).then(backup.changed,() => unsaved(fields.transcript));
     });
   }
 
@@ -223,7 +224,7 @@
   const chosen = () => selected.map(id => items.find(item => item.id === id)).filter(Boolean);
   function controls() {
     const locked = busy || live, name = document.body.dataset.view;
-    mic.disabled = busy;
+    mic.setAttribute('aria-disabled',busy);
     $('recordText').textContent = live ? 'Stop and save' : 'Record';
     mic.title = live ? 'Stop and save' : 'Record up to 90 seconds';
     $('import').disabled = $('weave').disabled = locked;
@@ -231,6 +232,10 @@
     $('searchButton').hidden = !items.length;
     entries.inert = locked;
     $('ask').hidden = !picking || view !== 'journal';
+    // What Spool asked in the night, until there is a newer note.
+    const asked = items.length && backup.question();
+    $('wonder').hidden = !asked || live || picking || view !== 'journal' || !!$('query').value || items.some(item => item.kind === 'take' && item.created > asked.since);
+    if (asked) $('wonder').textContent = asked.text;
     $('ask').textContent = !selected.length ? 'Tap up to three notes' : selected.length === 1 ? '1 note' : selected.length+' notes';
     if (picking && name === 'pick') {
       tell.disabled = locked || !selected.length;
@@ -434,10 +439,14 @@
     const modal = $('deleteDialog');
     modal.returnValue = '';
     $('deleteName').textContent = titleOf(item);
+    $('deleteReach').textContent = {here:'The sound and its words are removed from this device.',
+      both:'The sound and its words are removed from this device and from your backup. Copies on your other devices stay.',
+      later:'It is removed from this device now, and from your backup when you open it again.'}[backup.reach(item)];
     modal.onclose = async () => {
       if (modal.returnValue !== 'remove') return;
       try {
         await device.remove(item.id);
+        backup.forget(item);
         clearTimeout(waiting.get(item.id)?.timer); waiting.delete(item.id);
         await reload();
         if (view === 'story') home();
@@ -462,6 +471,7 @@
         await device.update(item.id, {title});
         modal.close();
         await reload();
+        backup.changed();
         if (view === 'story') story.rename(current);
       } catch { modal.close(); status('The name couldn’t be saved. Free up space on this device and try again.',true); }
     };
@@ -501,6 +511,11 @@
       menu.append(b);
     }
     if (item.transcript || item.edited) add('Edit words','edit',() => story.amend(true));
+    if (item.night?.steps) add('What Spool did','moon',() => {
+      const tell = window.spoolNight.teller($('nightLogSteps'));
+      item.night.steps.forEach(tell);
+      $('nightLog').showModal();
+    });
     if (item.kind === 'take') add('Weave','weave',({id}) => pick(id));
     add('Export sound','install',exportAudio);
     if (item.transcript) add('Export words','text',exportWords);
@@ -585,6 +600,7 @@
   async function renew(id) {
     const now = (await device.list()).find(item => item.id === id), item = items.find(item => item.id === id);
     if (now && item) Object.assign(item,now);
+    backup.changed();
     if (view === 'journal' && rowOf(id)) display();
   }
   // Words that arrive after their page was left are added to the note, even while it is being corrected.
@@ -604,6 +620,7 @@
     const now = await device.list().catch(() => items);
     if (!live && view === 'journal' && JSON.stringify(now) !== JSON.stringify(items)) reload().catch(() => {});
   }
+  const refresh = () => { missed = true; return catchUp(); };
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return flush();
     missed = true;
@@ -611,9 +628,15 @@
   });
 
   const app = {$, node, icon, action, clock, date, list, device, reduced, waves, languages, titleOf, colorOf, shade, tone, tint, wound, recolor, status, rescue, unsaved, later, save, next, hourOf, dayOf, given,
-    show, home, back:stepBack, flush, reload, renew, append, play, silence, time, sounding, watch, menuFor, rename, rowOf, view:() => view, picking:() => picking, items:() => items, moving:() => coast.moving(),
+    show, home, back:stepBack, flush, reload, renew, refresh, append, play, silence, time, sounding, watch, menuFor, rename, rowOf, view:() => view, picking:() => picking, items:() => items, moving:() => coast.moving(),
     story:item => item ? current = item : current, reorder(ids) { selected = ids; ordered = true; }, unpick(id) { selected = selected.filter(own => own !== id); }, push:level => cord.push(level)};
-  const captions = window.spoolCaptions.page(app), story = window.spoolStory(app);
+  const backup = window.spoolBackup(app);
+  Object.assign(app,{related:backup.related, changed:backup.changed, controls});
+  const captions = window.spoolCaptions.page(app);
+  app.language = captions.language;
+  const story = window.spoolStory(app);
+  app.dress = story.dress;
+  app.open = id => { const item = items.find(item => item.id === id); if (item && !live) story.open(item,{playing:true}); };
 
   // The thread runs from the scarf to the round button and winds around it. While you record your voice
   // travels along it, and the spool is full at 90 seconds. A story winds it the same way as it plays.
@@ -659,14 +682,18 @@
         : error.name === 'NotFoundError' ? 'Connect a microphone, or import a sound file.'
         : 'Recording stopped. Check your microphone and try again.', true);
     } else {
+      const remove = node('button','Delete');
+      remove.type = 'button';
+      remove.onclick = () => confirmDelete(items.find(({id}) => id === meta.id) || meta);
       status({stop:'Saved.', limit:'90 seconds is the most. Saved.',
-        hidden:'Recording stopped when you left Spool. '+length+' is saved.', mic:'The microphone was interrupted. '+length+' is saved.'}[why]);
+        hidden:'Recording stopped when you left Spool. '+length+' is saved.', mic:'The microphone was interrupted. '+length+' is saved.'}[why],false,$('message'),remove);
       endSearch();
     }
     controls();
     const landed = captions.finish(meta);
     try { await reload(); if (view === 'journal') arrive(); } catch { status('Your notes couldn’t be loaded. Allow site data in your browser and reopen Spool.', true); }
     await landed;
+    backup.changed();
     if (view !== 'live' || live) return;
     if (captions.correcting()) $('leaveLive').hidden = false;
     else { home(meta?.id); arrive(); }
@@ -734,19 +761,44 @@
         const duration = await durationOf(file);
         if (duration > 90) throw new Error('Each note must be 90 seconds or less.');
         const created = Math.min(file.lastModified || Date.now(), Date.now());
-        await device.saveTake(file, {name:file.name, created, duration, tint:(tint+added)%ink.length});
+        await device.saveTake(file, {name:file.name, created, duration, language:captions.language(), tint:(tint+added)%ink.length});
         added++;
       } catch (error) { reason = error.name === 'Error' ? error.message : 'Check available device storage.'; }
     }
     busy = false;
     if (added) endSearch();
     await reload();
+    if (added) backup.changed();
     status(added + ' saved.' + (reason ? ' ' + (files.length - added) + ' skipped. ' + reason : ''), !!reason);
   };
 
+  // The first time on this device: where notes live, the language spoken, and a backup for those who want one.
+  function welcome() {
+    let known = true;
+    try { known = localStorage.getItem('spool-spoken'); } catch {}
+    if (known) return;
+    if (items.length) {   // here from before there was a setup
+      captions.speak(captions.language());
+      for (const item of items) if (item.kind === 'take' && item.language === 'auto' && !item.transcript) {
+        item.language = captions.language();
+        device.update(item.id,{language:item.language}).catch(() => {});
+      }
+      return;
+    }
+    const sheet = $('setup'), language = $('setupLanguage');
+    for (const [code,name] of Object.entries(languages)) language.add(new Option(name,code));
+    language.value = captions.language();
+    sheet.onclose = () => {
+      captions.speak(language.value);
+      if (sheet.returnValue === 'safe') $('backup').click();
+    };
+    sheet.showModal();
+  }
   device.open().then(async () => {
     busy = false;
     await reload();
+    welcome();
+    backup.start().finally(() => { $('setupSafe').hidden = $('backup').hidden || $('backup').hasAttribute('data-on'); });
   }).catch(() => {
     busy = true;
     controls();
