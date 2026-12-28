@@ -55,6 +55,31 @@ _busy, _vault_key = set(), None
 _locks = defaultdict(asyncio.Lock)
 _uploads, _downloads, _reader, _sweeper = asyncio.Semaphore(4), asyncio.Semaphore(4), asyncio.Lock(), asyncio.Lock()
 _tasks = set()
+_holds, _lease = 0, asyncio.Lock()
+
+
+@asynccontextmanager
+async def awake():
+    """Work that goes on after its request has ended. Without a request open, Fly puts the Sprite to sleep in 30 seconds."""
+    global _holds
+
+    async def ask(*what):
+        async with _lease:
+            try:
+                sprite = await asyncio.create_subprocess_exec(
+                    "/.sprite/bin/sprite-env", "keep-awake", *what, env={},
+                    stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+                await asyncio.wait_for(sprite.wait(), 5)
+            except (OSError, TimeoutError):
+                pass   # not on a Sprite, or it didn't answer: the work goes on as before
+    _holds += 1
+    try:
+        await ask("--for", "20m")   # each lease replaces the last, and one night takes at most 15 minutes
+        yield
+    finally:
+        _holds -= 1
+        if not _holds:
+            await ask("--release")
 
 
 def init():
@@ -622,6 +647,7 @@ def _retire(account, ident=None):
     return len(rows)
 
 
+@awake()
 async def sweep():
     """Blank the files and clear the search entries of deleted notes. What fails stays listed for the next time."""
     async with _sweeper:

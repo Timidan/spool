@@ -14,7 +14,7 @@
       "job",
       "night"
     ],
-    "after": "sleep_if_woken",
+    "after": "none",
     "timeout": 1200
   }
 }

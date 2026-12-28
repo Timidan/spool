@@ -286,10 +286,10 @@ def _diary(account, zone):
     return notes, stories, nights
 
 
-def _recall(nights, alias, by_ref):
+def _recall(nights, alias, by_ref, zone):
     memory, told = [], []
     for row in nights:
-        kept, day = _sealed(row), dt.datetime.fromtimestamp(row["started"], dt.UTC).date()
+        kept, day = _sealed(row), (dt.datetime.fromtimestamp(row["started"], dt.UTC) + dt.timedelta(minutes=zone)).date()
         ids = [by_ref[ref] for ref in json.loads(row["sources"]) if ref in by_ref]
         if row["outcome"] == "question":
             memory.append({"night": _day(day), "asked": kept["question"], "about": [alias[one] for one in ids], "for": row["morning"]})
@@ -303,6 +303,7 @@ def _recall(nights, alias, by_ref):
     return memory, told
 
 
+@vault.awake()
 async def listen(account, say, *, asked=False):
     """One night for one person. It is written down before anything is paid for, so a night that fails is never repeated."""
     if account in _awake:
@@ -340,7 +341,7 @@ async def listen(account, say, *, asked=False):
             steps.append(step)
             say(step)
         alias = {note.id: f"n{i}" for i, note in enumerate(notes, 1)}
-        memory, told = _recall(nights, alias, {note.ref: note.id for note in notes})
+        memory, told = _recall(nights, alias, {note.ref: note.id for note in notes}, plan["zone"])
         night = Night(notes, fresh, coming, tell, memory=memory, told=[*told, *(frozenset(ids) for _, ids in stories)],
                       stories=[{"title": title, "from": [alias[one] for one in ids if one in alias]} for title, ids in stories[-12:]])
         began = time.time()
