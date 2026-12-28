@@ -203,7 +203,7 @@
   </div>
   <p id="backupState" role="status"></p>
   <div id="backupOthers" class="actions" hidden><p id="backupOthersText"></p><button type="button" id="backupTake">Add to this backup</button></div>
-  <section id="nightBox" aria-labelledby="nightTitle" hidden>
+  <section id="nightBox" class="nights" aria-labelledby="nightTitle" hidden>
     <h3 id="nightTitle"></h3>
     <div id="nightOffer">
       <p>It joins the days that belong together, asks how something went, or lets you rest.</p>
@@ -250,9 +250,14 @@
   <h2 id="setupTitle" tabindex="-1" autofocus>Set up your Spool</h2>
   <p>Your notes are saved on this device. No account needed.</p>
   <label class="pick">I speak <select id="setupLanguage"></select></label>
-  <form method="dialog" class="actions">
+  <section id="setupNight" class="nights" aria-labelledby="setupNightTitle">
+    <h3 id="setupNightTitle">While you sleep, Spool listens</h3>
+    <p>It finds the days that belong together and leaves you a story. For that it needs a locked backup and a passkey.</p>
+    <div class="actions"><button value="safe" form="setupForm" class="primary">Set up nights</button></div>
+  </section>
+  <form method="dialog" class="actions" id="setupForm">
     <button value="safe" id="setupSafe" hidden>Add backup</button>
-    <button value="go" class="primary">Start</button>
+    <button value="go" id="setupGo">Just record</button>
   </form>
 </dialog>
 <dialog id="deleteDialog" aria-labelledby="deleteTitle">

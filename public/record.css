@@ -238,16 +238,16 @@ dialog details,dialog dl { font-size:.93rem; color:var(--muted); }
 #backupState.error { color:var(--alert); font-weight:570; }
 #backupOthers { align-items:center; }
 #backupOthers p { flex:1 1 12rem; }
-#nightBox { margin:1.3rem 0 .4rem; padding:1.2rem 1.2rem 1.1rem; border-radius:20px; color:#fff; background:linear-gradient(#071c40eb,#071c40b8),#071c40 bottom center / cover no-repeat url("/record/moonbay.webp"); }
-#nightBox h3 { font:600 1.4rem/1.15 var(--title); letter-spacing:-.018em; }
-#nightBox p { margin-top:.6rem; }
-#nightBox .actions { margin-top:1.1rem; }
-#nightBox .actions .primary { color:#2a0c04; background:#ff7a5c; }
-#nightBox .actions button:not(.primary) { flex:0 1 auto; color:#fff; background:#2b4468; }
-#nightBox details { color:#d3e2ee; }
-#nightBox summary { color:#fff; }
-#nightBox details p+p { margin-top:.7rem; }
-#nightBox :focus-visible { outline-color:#fff; }
+.nights { margin:1.3rem 0 .4rem; padding:1.2rem 1.2rem 1.1rem; border-radius:20px; color:#fff; background:linear-gradient(#071c40eb,#071c40b8),#071c40 bottom center / cover no-repeat url("/record/moonbay.webp"); }
+.nights h3 { font:600 1.4rem/1.15 var(--title); letter-spacing:-.018em; }
+.nights p { margin-top:.6rem; }
+.nights .actions { margin-top:1.1rem; }
+.nights .actions .primary { color:#2a0c04; background:#ff7a5c; }
+.nights .actions button:not(.primary) { flex:0 1 auto; color:#fff; background:#2b4468; }
+.nights details { color:#d3e2ee; }
+.nights summary { color:#fff; }
+.nights details p+p { margin-top:.7rem; }
+.nights :focus-visible { outline-color:#fff; }
 .steps { display:grid; gap:.6rem; margin-top:1rem; font-size:.98rem; line-height:1.4; }
 .steps:empty { display:none; }
 .steps li { display:grid; grid-template-columns:5.2rem 1fr; gap:.9rem; align-items:center; }

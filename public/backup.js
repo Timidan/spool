@@ -313,7 +313,7 @@ window.spoolBackup = app => {
     } catch (error) { trouble = error.name === 'Refused' ? error.message : 'Spool couldn’t be reached. Your backup is still on.'; if ([401,409].includes(error.status)) await look(); paint(); }
   };
 
-  return {sync, changed, forget, related, question:() => state.open && night.question, start:async () => {
+  return {sync, changed, forget, related, question:() => state.open && night.question, nights:async () => { await tonight(); return !!night.available; }, start:async () => {
       await look(); sync();
       if (state.available && !state.open && recall().account) app.status('Your backup is closed. Open it with your passkey to go on.');
     },

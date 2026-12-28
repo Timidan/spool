@@ -798,7 +798,13 @@
     busy = false;
     await reload();
     welcome();
-    backup.start().finally(() => { $('setupSafe').hidden = $('backup').hidden || $('backup').hasAttribute('data-on'); });
+    backup.start().finally(async () => {
+      if (!$('setup').open) return;
+      const safe = !$('backup').hidden && !$('backup').hasAttribute('data-on');
+      if (safe && await backup.nights()) return;
+      $('setupNight').hidden = true; $('setupSafe').hidden = !safe;
+      $('setupGo').textContent = 'Start'; $('setupGo').classList.add('primary');
+    });
   }).catch(() => {
     busy = true;
     controls();
