@@ -241,13 +241,24 @@ dialog details,dialog dl { font-size:.93rem; color:var(--muted); }
 .nights { margin:1.3rem 0 .4rem; padding:1.2rem 1.2rem 1.1rem; border-radius:20px; color:#fff; background:linear-gradient(#071c40eb,#071c40b8),#071c40 bottom center / cover no-repeat url("/record/moonbay.webp"); }
 .nights h3 { font:600 1.4rem/1.15 var(--title); letter-spacing:-.018em; }
 .nights p { margin-top:.6rem; }
+.nights h3:has(#nightWord) { display:flex; flex-wrap:wrap; justify-content:space-between; gap:0 1rem; }
+#nightWord { color:#ffb09c; }
 .nights .actions { margin-top:1.1rem; }
 .nights .actions .primary { color:#2a0c04; background:#ff7a5c; }
+.nights .actions .primary:hover:not(:disabled) { color:#2a0c04; background:#ff927a; }
 .nights .actions button:not(.primary) { flex:0 1 auto; color:#fff; background:#2b4468; }
 .nights details { color:#d3e2ee; }
 .nights summary { color:#fff; }
 .nights details p+p { margin-top:.7rem; }
 .nights :focus-visible { outline-color:#fff; }
+.days { color:#0c2a4a; background:linear-gradient(#e4f4ffee,#e4f4ffb0 55%,#e4f4ff40),#b9e1fb bottom center / cover no-repeat url("/record/shore.webp"); }
+.days .actions .primary { color:#fff; background:#102c44; }
+.days .actions .primary:hover:not(:disabled) { color:#fff; background:#24476a; }
+.days :focus-visible { outline-color:#102c44; }
+#stories .nights { display:flex; flex-direction:column; margin:1rem 0 0; }
+#stories .nights .actions { margin-top:auto; padding-top:1.1rem; }
+#stories>.actions { margin-top:.6rem; }
+#stories>.actions button { background:none; }
 .steps { display:grid; gap:.6rem; margin-top:1rem; font-size:.98rem; line-height:1.4; }
 .steps:empty { display:none; }
 .steps li { display:grid; grid-template-columns:5.2rem 1fr; gap:.9rem; align-items:center; }
@@ -280,6 +291,9 @@ dialog details,dialog dl { font-size:.93rem; color:var(--muted); }
   #capture { --size:clamp(84px,11svh,104px); --coil:158px; --top:calc(env(safe-area-inset-top) + 80px); }
   .mast { height:80px; }
   .mast>button .icon,.mast .options .icon { width:25px; height:25px; }
+  #stories:has(#nightBox:not([hidden])+#byHand:not([hidden])) { width:min(94vw,800px); grid-template-columns:1fr 1fr; column-gap:16px; }
+  #stories[open]:has(#nightBox:not([hidden])+#byHand:not([hidden])) { display:grid; }
+  #stories>:is(h2,form) { grid-column:1/-1; }
   .count .clock { font-size:clamp(7rem,min(15vw,24svh),15rem); }
   #empty h2 { font-size:min(7vw,10.4svh,112px); }
   #emptyCopy { font-size:1.3rem; }

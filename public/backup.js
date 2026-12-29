@@ -2,9 +2,9 @@
 // Backup, for anyone who asks. A passkey opens it. This device keeps its own copy of every note, so nothing here
 // can lose one, and whatever fails is tried again the next time Spool is opened or a note is saved.
 window.spoolBackup = app => {
-  const {$, device, icon} = app, notice = 'backup-v1', shelf = 'spool-backup', sheet = $('backupSheet'), door = $('backup');
+  const {$, device, icon} = app, notice = 'backup-v1', shelf = 'spool-backup', sheet = $('backupSheet'), stories = $('stories'), door = $('backup');
   const json = {'Content-Type':'application/json'}, count = n => n+(n === 1 ? ' note' : ' notes');
-  let left, state = {}, night = {}, running, again, timer, trouble = '', behind = false, halt = false, doing = '', strangers = [];
+  let left, made, wanted = false, state = {}, night = {}, running, again, timer, trouble = '', behind = false, halt = false, doing = '', strangers = [];
 
   // Which backup this device belongs to, and deleted notes that their backup hasn't heard about yet.
   const recall = () => { try { return {gone:[], ...JSON.parse(localStorage.getItem(shelf))}; } catch { return {gone:[]}; } };
@@ -118,10 +118,11 @@ window.spoolBackup = app => {
     doing = ''; trouble = refused; behind = !!refused; paint();
     if (changed) await app.refresh();
     if (left) {
-      const {id, title} = left, hear = app.node('button','Listen');
+      const {id, title} = left, hear = app.node('button','Play');
       left = null; hear.type = 'button';
-      hear.onclick = () => { sheet.close(); app.status(''); app.open(id); };
-      app.status('Spool made “'+title+'”. ',false,undefined,hear);
+      hear.onclick = () => { app.status(''); app.open(id); };
+      if (stories.open) { made = id; ended = 'Spool made “'+title+'”.'; paint(); }
+      else app.status('Spool made “'+title+'”. ',false,undefined,hear);
     }
     if (misses) timer = setTimeout(sync,300000);
     misses = 0;
@@ -181,7 +182,8 @@ window.spoolBackup = app => {
     door.hidden = !(state.available || recall().account);
     door.toggleAttribute('data-on',open);
     door.title = open ? 'Backup is on' : 'Back up your notes'; door.setAttribute('aria-label',door.title);
-    $('backupTitle').textContent = open ? behind ? 'Some notes aren’t backed up' : strangers.length || !state.notes.length ? 'Backup is on' : 'Your notes are backed up' : before ? 'Open your backup' : 'Keep your notes safe';
+    $('backupTitle').textContent = open ? behind ? 'Some notes aren’t backed up' : strangers.length || !state.notes.length ? 'Backup is on' : 'Your notes are backed up' : before ? 'Open your backup' : wanted ? 'First, a locked backup' : 'Keep your notes safe';
+    $('backupWhy').textContent = (wanted ? 'It’s the copy Spool listens to while you sleep. You open it' : 'Open them on any device')+' with a passkey. No email, no password.';
     $('backupOffer').hidden = open || before;
     $('backupFacts').hidden = open;
     $('backupMore').hidden = !open;
@@ -198,12 +200,13 @@ window.spoolBackup = app => {
   }
   async function look() {
     try { state = await (await call('backup',{wait:10000, as:''})).json(); } catch { state = {...state, available:state.available}; }
-    if (state.open) await tonight();
+    if (state.available || state.open) await tonight();
+    told = true;
     paint();
   }
 
   // ---- the nights: Spool opens the backup by itself while someone sleeps, once they said yes
-  let listening = false, ended = '';
+  let listening = false, ended = '', told = false;
   const zone = () => -new Date().getTimezoneOffset();
   async function tonight() {
     try { night = await (await call('night',{wait:10000})).json(); } catch { return; }
@@ -213,25 +216,35 @@ window.spoolBackup = app => {
   }
   const turn = on => call('night',{method:'PUT', headers:json, body:JSON.stringify({on, notice:night.notice, zone:zone()})});
   function dusk() {
-    const box = $('nightBox'), {on, last} = night, words = state.notes?.some(one => one.read === 'done');
-    box.hidden = !state.open || !(night.available || on);
-    $('nightTitle').textContent = listening ? 'Listening…' : on ? 'Spool listens while you sleep' : 'Let Spool listen while you sleep';
-    $('nightOffer').hidden = $('nightFacts').hidden = !!on;
-    $('nightOn').hidden = !!on; $('nightOff').hidden = !on || listening;
-    $('nightNow').hidden = !on || listening || !words || !night.available || night.left < 1;
+    const {on, last, available, left:runs} = night, open = told && !!state.open, notes = state.notes || [], takes = app.items().some(item => item.kind === 'take'), heard = notes.some(one => one.read === 'done');
+    const wait = !available ? 'Spool can’t listen right now.' : runs < 1 ? 'That’s enough for today.' : !notes.length && !takes ? 'Record a note for it to hear.'
+      : heard ? '' : !notes.length || notes.some(one => one.read !== 'failed') ? 'Spool is still writing down your words.' : 'Spool couldn’t write down your words.';
+    $('nightBox').hidden = told && !(available || on);
+    $('byHand').hidden = !takes;
+    $('nightWord').textContent = listening ? 'Listening…' : on ? 'On' : '';
+    $('nightOffer').hidden = !!on; $('nightAgree').hidden = $('nightFacts').hidden = !open || !!on; $('nightNeeds').hidden = $('nightSet').hidden = open || !told;
+    $('nightNeeds').textContent = recall().account ? 'Your backup is closed.' : 'It needs a locked backup and a passkey.';
+    $('nightSet').textContent = recall().account ? 'Open your backup' : 'Set up nights';
+    $('nightOn').hidden = !open || !!on; $('nightOff').hidden = !on || listening;
+    $('nightNow').hidden = !on || listening || !!wait || !!made;
+    $('nightPlay').hidden = !made;
     if (!on) $('nightSteps').replaceChildren();
     else if (!listening && !ended && last) last.steps.forEach(window.spoolNight.teller($('nightSteps')));
-    app.status(ended || (listening ? '' : on && !last ? 'The first night is tonight. You can close Spool.' : ''),false,$('nightState'));
+    app.status(ended || (!told ? 'Checking…' : listening || !on ? '' : [last ? '' : 'The first night is tonight.',wait].filter(Boolean).join(' ')),false,$('nightState'));
   }
+  // Nights need a backup. Someone who asks for them without one goes through it and comes back.
+  $('nightSet').onclick = () => { stories.close(); wanted = true; door.onclick(); };
+  $('nightPlay').onclick = () => { const id = made; stories.close(); app.open(id); };
+  stories.addEventListener('close',() => { made = undefined; if (!listening) ended = ''; });
   $('nightOn').onclick = $('nightOff').onclick = async event => {
     const on = event.currentTarget === $('nightOn');
     ended = '';
-    try { await turn(on); await tonight(); (on ? $('nightNow') : $('nightOn')).focus(); }
+    try { await turn(on); await tonight(); (!on ? $('nightOn') : $('nightNow').hidden ? $('nightOff') : $('nightNow')).focus(); }
     catch (error) { ended = error.name === 'Refused' ? error.message : 'Spool couldn’t be reached. Nothing changed.'; paint(); }
   };
   $('nightNow').onclick = async () => {
     if (listening) return;
-    listening = true; ended = ''; paint();
+    listening = true; ended = ''; made = undefined; paint();
     let end;
     try {
       const tell = window.spoolNight.teller($('nightSteps'),app.moving);
@@ -243,7 +256,7 @@ window.spoolBackup = app => {
     await tonight(); ended = said; paint();
     if (end?.outcome === 'story') sync();
   };
-  sheet.addEventListener('close',() => { if (!listening) ended = ''; });
+  sheet.addEventListener('close',() => { wanted = false; });
   door.onclick = () => { trouble = running ? trouble : ''; paint(); sheet.showModal(); if (!running && !state.open) look(); };
 
   let asking = false;
@@ -267,7 +280,11 @@ window.spoolBackup = app => {
     for (const button of [$('backupNew'),$('backupOpen'),$('backupAdd')]) button.disabled = false;
     paint();
   }
-  const begin = async () => { await look(); sync(); };
+  const begin = async () => {
+    const back = wanted;
+    await look(); sync();
+    if (back && sheet.open && night.available) { sheet.close(); paint(); stories.showModal(); }
+  };
   $('backupNew').onclick = () => ask(create,begin);
   $('backupTake').onclick = async () => {
     for (const id of strangers) await settle(id,{kept:undefined, sent:undefined});
@@ -279,7 +296,7 @@ window.spoolBackup = app => {
   function leave() {
     clearTimeout(timer);
     note({account:undefined}); strangers = [];
-    state = {...state, open:false}; night = {};
+    state = {...state, open:false}; night = {available:night.available};
     sheet.close(); app.controls(); paint();
   }
   $('backupLeave').onclick = async () => {
@@ -313,7 +330,14 @@ window.spoolBackup = app => {
     } catch (error) { trouble = error.name === 'Refused' ? error.message : 'Spool couldn’t be reached. Your backup is still on.'; if ([401,409].includes(error.status)) await look(); paint(); }
   };
 
-  return {sync, changed, forget, related, question:() => state.open && night.question, nights:async () => { await tonight(); return !!night.available; }, start:async () => {
+  // Opens the two ways to a story. False when nights can't run here, so there is only one.
+  function offer() {
+    if (told && !(night.available || night.on)) return false;
+    paint(); stories.showModal();
+    return true;
+  }
+
+  return {sync, changed, forget, related, offer, question:() => state.open && night.question, nights:async () => { await tonight(); return !!night.available; }, start:async () => {
       await look(); sync();
       if (state.available && !state.open && recall().account) app.status('Your backup is closed. Open it with your passkey to go on.');
     },

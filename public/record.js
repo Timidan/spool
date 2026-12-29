@@ -264,7 +264,9 @@
     cord.draw();
   }
   const next = () => { if (!busy && !live && selected.length) story.compose(chosen()); };
-  $('weave').onclick = () => pick();
+  // Two ways to a story: Spool picks while someone sleeps, or they pick now.
+  $('weave').onclick = () => { if (!backup.offer()) pick(); };
+  $('pickNotes').onclick = () => { $('stories').close(); pick(); };
   document.addEventListener('click',event => { if (event.target.closest('.back')) { story.done(); stepBack(); } });
   function endSearch() {
     $('query').value = '';
@@ -516,7 +518,7 @@
       item.night.steps.forEach(tell);
       $('nightLog').showModal();
     });
-    if (item.kind === 'take') add('Weave','weave',({id}) => pick(id));
+    if (item.kind === 'take') add('Make a story','weave',({id}) => pick(id));
     add('Export sound','install',exportAudio);
     if (item.transcript) add('Export words','text',exportWords);
     add('Delete','trash',confirmDelete);
@@ -791,6 +793,7 @@
     sheet.onclose = () => {
       captions.speak(language.value);
       if (sheet.returnValue === 'safe') $('backup').click();
+      if (sheet.returnValue === 'nights') $('nightSet').click();
     };
     sheet.showModal();
   }
