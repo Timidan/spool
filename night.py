@@ -256,6 +256,11 @@ def _local(zone):
     return dt.datetime.now(dt.UTC) + dt.timedelta(minutes=zone)
 
 
+def _morning(local):
+    """The last morning whose night has begun. Until three it is still yesterday's, so tonight's is to come."""
+    return (local - dt.timedelta(hours=FROM)).date().isoformat()
+
+
 def _sealed(row):
     return json.loads(vault._open(vault._vault_key, row["sealed"], f"night:{row['account']}:{row['id']}")) if row["sealed"] else {}
 
@@ -330,7 +335,7 @@ async def listen(account, say, *, asked=False):
         fresh = [note for note in notes if note.kept > plan["seen"]][-8:] or (notes[-5:] if asked else [])
         with vault._db(write=True) as con:
             con.execute("UPDATE nightly SET night=?, seen=? WHERE account=?",
-                        (local.date().isoformat(), max([note.kept for note in fresh] + [plan["seen"]]), account))
+                        (_morning(local), max([note.kept for note in fresh] + [plan["seen"]]), account))
             if fresh:
                 con.execute("INSERT INTO nights (id,account,started,outcome) VALUES (?,?,?,'started')", (ident, account, time.time()))
                 con.execute("DELETE FROM nights WHERE account=? AND started<?", (account, time.time() - 60 * 86400))
@@ -461,7 +466,7 @@ async def switch(request: Request, account: str = Depends(vault.signed)):
             raise HTTPException(503, "Spool can’t listen at night right now.")
     with vault._db(write=True) as con:   # the first night is the next one
         con.execute("INSERT INTO nightly VALUES (?,?,?,0,?) ON CONFLICT DO UPDATE SET zone=excluded.zone",
-                    (account, NOTICE, zone, _local(zone).date().isoformat()))
+                    (account, NOTICE, zone, _morning(_local(zone))))
     return {"on": True}
 
 
@@ -498,7 +503,7 @@ async def everyone(request: Request):
     due, count, ends = [], {}, time.monotonic() + 780
     for plan in plans:
         local = _local(plan["zone"])
-        if FROM <= local.hour < UNTIL and plan["night"] != local.date().isoformat():
+        if FROM <= local.hour < UNTIL and plan["night"] != _morning(local):
             due.append(plan["account"])
     for account in due:
         with s.db() as ledger:

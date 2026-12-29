@@ -97,9 +97,9 @@ class Night(Backup):
         ben, _ = await self.join()
         for who in (ann, ben):
             await self.write(who, "a" * 32)
-        await self.on(ann, zone if -900 <= zone else zone + 1440)
-        with store.db(write=True, name="vault.db") as con:
-            con.execute("UPDATE nightly SET night=''")
+        real = night._local
+        with patch("night._local", lambda zone: real(zone) - dt.timedelta(hours=2)):   # turned on after midnight, for that same night
+            await self.on(ann, zone if -900 <= zone else zone + 1440)
         ring = partial(self.client().post, "/api/night/all")
         self.assertEqual((await ring()).status_code, 404)
         key = {"X-Spool-Night": (self.data / "night.key").read_text()}
