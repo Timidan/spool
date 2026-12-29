@@ -13,6 +13,7 @@ FILES = {
         *SHARED, "requirements-desk.txt", "budget.py", "captions.py", "editor.py", "jobs.py", "listener.py", "night.py", "sample.json",
         "providers.py", "redaction.py", "store.py", "vault.py", "visitor.py", "weave.py",
         "public/landing.html", "public/landing.css", "public/landing.js", "public/spool.svg",
+        "public/privacy.html", "public/404.html", "public/spool-share.jpg",
         "public/surface.css", "public/surface.js", "public/stage.css", "public/coast.js", "public/thread.js", "public/night.js",
         "public/onest.woff2", "public/Onest-OFL.txt", "public/poltawski.woff2", "public/Poltawski-OFL.txt",
         "public/daylight.webp", "public/evening.webp", "public/sunlight.webp", "public/twilight.webp",

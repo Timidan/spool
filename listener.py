@@ -6,6 +6,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import captions
 import editor
@@ -19,7 +20,7 @@ PUBLIC = Path(__file__).with_name("public")
 SITE = {"coast.js", "thread.js", "stage.css", "poltawski.woff2", "onest.woff2", "daylight-map.png", "sunlight-map.png",
         "shore-map.png", "note-1.mp3", "note-2.mp3", "note-3.mp3", "note-4.mp3", "note-5.mp3", "example.mp3", "cloud.webp", "landing.js", "night.js",
         "landing.css", "daylight.webp", "evening.webp", "sunlight.webp", "twilight.webp", "balloon.webp",
-        "surface.css", "surface.js", "spool.svg"}
+        "surface.css", "surface.js", "spool.svg", "spool-share.jpg", "privacy.html", "404.html"}
 JOURNAL = {"capture.js", "device.js", "backup.js", "captions.js", "words.js", "record.js", "story.js", "record.css",
            "app.webmanifest", "worker.js", "icon-192.png", "icon-512.png", "shore.webp", "moonbay.webp"}
 
@@ -38,6 +39,13 @@ async def lifespan(app):
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(vault.router)
 app.include_router(night.router)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def missing_page(request: Request, exc: StarletteHTTPException):
+    if exc.status_code == 404 and request.method == "GET" and not request.url.path.startswith("/api/"):
+        return FileResponse(PUBLIC / "404.html", status_code=404)
+    return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
 
 
 @app.middleware("http")
@@ -82,6 +90,12 @@ def journal_address():
 @app.get("/record/")
 def journal():
     return FileResponse(PUBLIC / "record.html")
+
+
+@app.get("/privacy")
+@app.get("/privacy/")
+def privacy():
+    return FileResponse(PUBLIC / "privacy.html")
 
 
 @app.get("/record/{asset}")

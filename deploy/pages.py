@@ -1,7 +1,7 @@
 """Gather the pages Cloudflare serves for the Sprite: python deploy/pages.py <empty folder>
 
 Only the files listener.py allows. Sound stays on the Sprite, because Cloudflare can't send part of a file.
-Upload the folder as the Worker's static assets, with run_worker_first for "/", "/record", "/record/", "/api/*" and "/health".
+Upload the folder as the Worker's static assets, with run_worker_first for "/", "/record", "/record/", "/privacy", "/privacy/", "/api/*" and "/health".
 """
 import pathlib
 import shutil
@@ -29,9 +29,11 @@ HEADERS = """/*
 if __name__ == "__main__":
     out = pathlib.Path(sys.argv[1])
     (out / "record").mkdir(parents=True)
+    (out / "privacy").mkdir()
     files = {"landing.html": "index.html", "record.html": "record/index.html",
              **{name: name for name in SITE if not name.endswith(".mp3")},
-             **{name: f"record/{name}" for name in JOURNAL}}
+             **{name: f"record/{name}" for name in JOURNAL},
+             "privacy.html": "privacy/index.html"}
     for name, place in files.items():
         shutil.copyfile(ROOT / "public" / name, out / place)
     (out / "_headers").write_text(HEADERS)

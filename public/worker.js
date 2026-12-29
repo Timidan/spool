@@ -1,6 +1,6 @@
 'use strict';
 // Only the recorder shell. Audio belongs in IndexedDB and is never queued for upload.
-const cacheName = 'spool-recorder-v29';
+const cacheName = 'spool-recorder-v30';
 const shell = ['/record/', '/record/app.webmanifest', '/record/icon-192.png', '/record/icon-512.png',
   '/record/device.js', '/record/capture.js', '/record/record.css', '/record/record.js',
   '/record/words.js', '/record/captions.js', '/record/backup.js', '/record/story.js',

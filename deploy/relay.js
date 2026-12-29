@@ -3,7 +3,7 @@
 // reads. Everything else, from captions to backup, is passed on to the Sprite.
 // Logs stay off: this carries people's diaries.
 const SPRITE = 'https://spool-editor-b6vmx.sprites.app';
-const PAGES = ['/', '/record', '/record/'];
+const PAGES = ['/', '/record', '/record/', '/privacy', '/privacy/'];
 
 export default {
   async fetch(request, env, ctx) {
@@ -18,8 +18,14 @@ export default {
     headers.set('X-Spool-Relay', env.RELAY_KEY);
     headers.set('X-Spool-Visitor', request.headers.get('CF-Connecting-IP') || '');
     try {
-      return await fetch(SPRITE + url.pathname + url.search,
+      const reply = await fetch(SPRITE + url.pathname + url.search,
         {method: request.method, headers, body: request.body, redirect: 'manual', cache: 'no-store'});
+      if (request.method === 'GET' && reply.status === 404 &&
+          !url.pathname.startsWith('/api/') && url.pathname !== '/health') {
+        const page = await env.ASSETS.fetch(new Request(new URL('/404.html', request.url)));
+        return new Response(page.body, {status: 404, headers: page.headers});
+      }
+      return reply;
     } catch {
       return Response.json({detail: 'Spool is unavailable. Your notes are safe on this device.'}, {status: 503});
     }
