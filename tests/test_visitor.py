@@ -124,3 +124,41 @@ class Visitor(unittest.IsolatedAsyncioTestCase):
         with patch("cut_client.normalize") as normalize:
             self.assertEqual((await self.client.post("/api/story", files=self.fields)).status_code, 503)
             normalize.assert_not_awaited()
+
+    async def test_connected_ignores_non_disconnect_and_prefers_completed_work(self):
+        import asyncio
+        events = iter([{"type": "http.request", "body": b""}, {"type": "http.disconnect"}])
+
+        class FakeRequest:
+            async def receive(self):
+                await asyncio.sleep(0.01)
+                return next(events)
+
+        async def fast():
+            await asyncio.sleep(0.015)
+            return "ok"
+
+        self.assertEqual(await visitor.connected(FakeRequest(), fast()), "ok")
+
+        class ImmediateDisconnect:
+            async def receive(self):
+                return {"type": "http.disconnect"}
+
+        async def instant():
+            return "done"
+
+        self.assertEqual(await visitor.connected(ImmediateDisconnect(), instant()), "done")
+
+    async def test_privacy_404_and_share_card_headers(self):
+        home = await self.client.get("/")
+        self.assertEqual(home.status_code, 200)
+        self.assertEqual(home.headers.get("cross-origin-resource-policy"), "same-origin")
+        share = await self.client.get("/spool-share.jpg")
+        self.assertEqual(share.status_code, 200)
+        self.assertEqual(share.headers.get("cross-origin-resource-policy"), "cross-origin")
+        privacy = await self.client.get("/privacy/")
+        self.assertEqual(privacy.status_code, 200)
+        self.assertIn("Privacy at Spool", privacy.text)
+        missing = await self.client.get("/does-not-exist")
+        self.assertEqual(missing.status_code, 404)
+        self.assertIn("This thread ends here.", missing.text)

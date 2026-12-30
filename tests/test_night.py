@@ -121,5 +121,40 @@ class Night(Backup):
         with store.db(name="vault.db") as con:
             self.assertFalse(con.execute("SELECT 1 FROM nights UNION SELECT 1 FROM nightly").fetchone())
 
+    async def test_sample_replay_shifts_morning_and_saves_unique_temp_file(self):
+        today = dt.datetime.now(dt.UTC).date()
+        two_days_ago = today - dt.timedelta(days=2)
+        saved = self.data / "sample.json"
+        saved.write_text(json.dumps({
+            "when": round((dt.datetime.now(dt.UTC) - dt.timedelta(days=2)).timestamp() * 1000),
+            "steps": [[0, {"do": "question", "question": "Still baking?", "morning": two_days_ago.isoformat()}]],
+            "end": {"outcome": "question", "question": "Still baking?", "morning": two_days_ago.isoformat()},
+        }))
+        with patch("night.enabled", return_value=False):
+            reply = await self.client().post("/api/night/sample")
+        self.assertEqual(reply.status_code, 200, reply.text)
+        lines = [json.loads(line) for line in reply.text.splitlines()]
+        question_step = next(row["step"] for row in lines if "step" in row and row["step"]["do"] == "question")
+        self.assertEqual(question_step["morning"], today.isoformat())
+        self.assertEqual(lines[-1]["end"]["morning"], today.isoformat())
+
+        # Verify concurrent live sample saves use unique temp filenames instead of shared sample.part.
+        seen_names = []
+        real_replace = night.Path.replace
+
+        def spy_replace(path_obj, target):
+            seen_names.append(path_obj.name)
+            return real_replace(path_obj, target)
+
+        fake_story = {"outcome": "story", "title": "t", "why": "w"}
+        with patch("night.enabled", return_value=True), patch("night._sample", return_value=fake_story), \
+                patch.object(night.Path, "replace", spy_replace):
+            r1 = await self.client().post("/api/night/sample")
+            r2 = await self.client().post("/api/night/sample")
+        self.assertEqual((r1.status_code, r2.status_code), (200, 200))
+        self.assertEqual(len(seen_names), 2)
+        self.assertNotEqual(seen_names[0], seen_names[1])
+        self.assertTrue(all(name.startswith(".sample.") and name.endswith(".part") for name in seen_names))
+
 
 del Backup

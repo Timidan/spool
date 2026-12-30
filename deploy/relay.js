@@ -4,6 +4,7 @@
 // Logs stay off: this carries people's diaries.
 const SPRITE = 'https://spool-editor-b6vmx.sprites.app';
 const PAGES = ['/', '/record', '/record/', '/privacy', '/privacy/'];
+const SOUNDS = new Set(['/note-1.mp3', '/note-2.mp3', '/note-3.mp3', '/note-4.mp3', '/note-5.mp3', '/example.mp3']);
 
 export default {
   async fetch(request, env, ctx) {
@@ -12,6 +13,14 @@ export default {
     if (PAGES.includes(url.pathname) && ['GET', 'HEAD'].includes(request.method)) {
       ctx.waitUntil(fetch(SPRITE + '/health', {cache: 'no-store'}).catch(() => {}));
       return env.ASSETS.fetch(request);
+    }
+    const needsSprite = url.pathname.startsWith('/api/') || url.pathname === '/health' || SOUNDS.has(url.pathname);
+    if (!needsSprite) {
+      if (request.method === 'GET' || request.method === 'HEAD') {
+        const page = await env.ASSETS.fetch(new Request(new URL('/404.html', request.url)));
+        return new Response(request.method === 'HEAD' ? null : page.body, {status: 404, headers: page.headers});
+      }
+      return new Response('Not found', {status: 404});
     }
     const headers = new Headers(request.headers);
     headers.delete('Host');

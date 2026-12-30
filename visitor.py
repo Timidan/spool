@@ -229,15 +229,20 @@ async def _edit(clips, options, edits, started):
     return result
 
 
+async def _disconnect(request):
+    while (await request.receive()).get("type") != "http.disconnect":
+        pass
+
+
 async def connected(request, coroutine):
     # Start the disconnect watcher only after the request body has been consumed.
     work = asyncio.create_task(coroutine)
-    closed = asyncio.create_task(request.receive())
+    closed = asyncio.create_task(_disconnect(request))
     try:
         done, _ = await asyncio.wait([work, closed], return_when=asyncio.FIRST_COMPLETED)
-        if closed in done:
-            raise HTTPException(400, "Request cancelled.")
-        return work.result()
+        if work in done:
+            return work.result()
+        raise HTTPException(400, "Request cancelled.")
     finally:
         work.cancel()
         closed.cancel()

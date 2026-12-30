@@ -24,6 +24,13 @@ HEADERS = """/*
   Cache-Control: public, max-age=0, must-revalidate, no-transform
   ! Permissions-Policy
   Permissions-Policy: microphone=(self)
+/privacy/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/404.html
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/spool-share.jpg
+  ! Cross-Origin-Resource-Policy
+  Cross-Origin-Resource-Policy: cross-origin
 """
 
 if __name__ == "__main__":

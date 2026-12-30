@@ -220,3 +220,20 @@ class Vault(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await ann.post(f"/api/backup/{'e' * 32}/read")).status_code, 503)
         self.assertEqual((await ann.post(f"/api/backup/{'e' * 32}/read")).json(), {"parts": None})
         self.speech.assert_awaited_once()
+
+    async def test_keep_passkey_enforces_ten_passkey_limit_atomically(self):
+        ann, _ = await self.join()
+        account = (await ann.get("/api/backup")).json()["account"]
+        # Mint a challenge while the account has fewer than 10 passkeys.
+        options = (await ann.post("/api/account/new", headers={"X-Spool-Account": account},
+                                  json={"notice": vault.NOTICE})).json()
+        # Fill up to 10 passkeys before finishing the registration.
+        with store.db(write=True, name="vault.db") as con:
+            for i in range(9):
+                con.execute("INSERT INTO passkeys VALUES (?,?,?,?,?)",
+                            (os.urandom(16), account, os.urandom(32), 0, 1.0 + i))
+        extra = Passkey()
+        reply = await ann.post("/api/account/new/done", json=extra.make(options))
+        self.assertEqual(reply.status_code, 422, reply.text)
+        with store.db(name="vault.db") as con:
+            self.assertEqual(con.execute("SELECT count(*) FROM passkeys WHERE account=?", (account,)).fetchone()[0], 10)

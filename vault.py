@@ -331,6 +331,8 @@ async def keep_passkey(request: Request, response: Response):
                 raise HTTPException(503, "Backup is full for today. Your notes are safe on this device.")
             con.execute("INSERT INTO accounts VALUES (?,?,?)", (account, NOTICE, now))
             _use(con, "joins")
+        elif con.execute("SELECT count(*) FROM passkeys WHERE account=?", (account,)).fetchone()[0] >= 10:
+            raise HTTPException(422, "This backup already has ten passkeys.")
         try:
             con.execute("INSERT INTO passkeys VALUES (?,?,?,?,?)",
                         (made.credential_id, account, made.credential_public_key, made.sign_count, now))

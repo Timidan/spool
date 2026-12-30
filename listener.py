@@ -60,7 +60,7 @@ async def headers(request: Request, call_next):
         "Referrer-Policy": "no-referrer",
         "Permissions-Policy": "microphone=(self)" if journal else "microphone=()",
         "X-Content-Type-Options": "nosniff",
-        "Cross-Origin-Resource-Policy": "same-origin",
+        "Cross-Origin-Resource-Policy": "cross-origin" if request.url.path == "/spool-share.jpg" else "same-origin",
         "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; media-src 'self' blob:",
     })
     return response

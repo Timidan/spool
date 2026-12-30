@@ -574,9 +574,13 @@ async def sample(request: Request):
                     raise
                 return await replay(say)
         if end["outcome"] == "story":
-            part = saved.with_suffix(".part")
-            part.write_text(json.dumps({"when": round(time.time() * 1000), "steps": steps, "end": end}))
-            part.replace(saved)
+            part = saved.with_name(f".sample.{s.uid()}.part")
+            try:
+                part.write_text(json.dumps({"when": round(time.time() * 1000), "steps": steps, "end": end}))
+                part.replace(saved)
+            except OSError:
+                part.unlink(missing_ok=True)
+                raise
         return end
 
     async def replay(say):
@@ -587,12 +591,12 @@ async def sample(request: Request):
         def moved(day):   # the sample week always ends today
             return (dt.date.fromisoformat(day) + gone).isoformat()
         for at, step in last["steps"]:
-            step = {key: moved(value) if key == "day" else [moved(day) for day in value] if key in ("days", "found") else value
+            step = {key: moved(value) if key in ("day", "morning") else [moved(day) for day in value] if key in ("days", "found") else value
                     for key, value in step.items()}
             await asyncio.sleep(min(2, at - before))
             before = at
             say(step)
-        return last["end"]
+        return {**last["end"], "morning": moved(last["end"]["morning"])} if "morning" in last["end"] else last["end"]
     if not live and not saved.exists():
         raise HTTPException(503, "Spool can’t show this right now.")
     return _stream(run if live else replay)
